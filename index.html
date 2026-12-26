@@ -1,0 +1,881 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>EntregaPira — Rede de Entregadores de Pirapora</title>
+<meta name="theme-color" content="#0a0f0a">
+<link rel="manifest" href="/manifest.webmanifest">
+<link rel="icon" type="image/png" sizes="192x192" href="/icon-192.png">
+<link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="EntregaPira">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="description" content="EntregaPira: rede de entregadores de Pirapora. Aplicativo em fase de teste.">
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<style>
+:root{--green:#22c55e;--green2:#16a34a;--black:#0a0f0a;--card:#131a13;--card2:#1a241a;--text:#f2f7f2;--muted:#9fb3a1;--red:#ef4444;--amber:#f59e0b;--border:#263326}
+*{box-sizing:border-box;margin:0;padding:0}
+body{font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif;background:var(--black);color:var(--text);padding-bottom:86px}
+header{position:sticky;top:0;z-index:10;background:rgba(10,15,10,.96);border-bottom:1px solid var(--border);padding:12px 16px}
+.logo{font-size:26px;font-weight:900;letter-spacing:-.5px}.logo span{color:var(--green)}
+.beta{display:inline-block;background:var(--amber);color:#111;font-weight:800;font-size:12px;padding:4px 10px;border-radius:999px;margin-top:6px}
+main{max-width:640px;margin:0 auto;padding:16px}
+section{display:none}section.active{display:block}
+.card{background:var(--card);border:1px solid var(--border);border-radius:16px;padding:18px;margin-bottom:14px}
+h1{font-size:30px;line-height:1.1;margin-bottom:10px}h2{font-size:21px;margin-bottom:10px}h3{font-size:17px;margin-bottom:8px}
+p,li{color:var(--muted);line-height:1.5}ul{padding-left:20px;margin:10px 0}
+.btn{display:block;width:100%;border:0;border-radius:12px;padding:15px;font-size:16px;font-weight:800;cursor:pointer;text-align:center;text-decoration:none;margin-top:10px}
+.btn-green{background:var(--green);color:#06130a}.btn-dark{background:var(--card2);color:var(--text);border:1px solid var(--border)}
+.btn-red{background:var(--red);color:#fff}.btn-sm{padding:10px;font-size:14px}
+label{display:block;font-size:13px;font-weight:700;color:var(--muted);margin:12px 0 5px}
+input,select,textarea{width:100%;background:#0d140d;border:1px solid var(--border);border-radius:10px;color:var(--text);padding:13px;font-size:16px}
+textarea{min-height:70px}
+.row{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.fee{font-size:30px;font-weight:900;color:var(--green)}
+.badge{display:inline-block;font-size:12px;font-weight:800;padding:3px 9px;border-radius:999px;background:var(--card2);border:1px solid var(--border)}
+.badge.spec{background:#3a2b00;color:#fbbf24;border-color:#6b5200}
+.badge.late{background:#3a0d0d;color:#f87171;border-color:#7f1d1d}
+.timer{font-size:34px;font-weight:900;font-variant-numeric:tabular-nums;margin:8px 0}
+.timer.late{color:var(--red)}
+.muted{color:var(--muted);font-size:14px}.small{font-size:13px}
+nav{position:fixed;left:0;right:0;bottom:64px;background:#0d140d;border-top:1px solid var(--border);display:grid;grid-template-columns:1fr 1fr 1fr;z-index:10}
+nav button{background:none;border:0;color:var(--muted);padding:14px 4px 18px;font-size:14px;font-weight:800;cursor:pointer}
+nav button.active{color:var(--green)}
+.toast{position:fixed;left:16px;right:16px;bottom:96px;background:#1f2d1f;border:1px solid var(--green2);color:var(--text);padding:14px;border-radius:12px;display:none;z-index:20;font-weight:700}
+.empty{border:1px dashed var(--border);border-radius:12px;padding:18px;text-align:center;color:var(--muted)}
+.kpi{display:grid;grid-template-columns:1fr 1fr;gap:10px}.kpi .card{margin:0;text-align:center}
+</style>
+<style>
+@keyframes ep-spin3d{0%{transform:rotateY(-14deg) rotateX(4deg)}50%{transform:rotateY(14deg) rotateX(-4deg)}100%{transform:rotateY(-14deg) rotateX(4deg)}}
+@keyframes ep-ride{0%{transform:translateX(-90px) rotate(-4deg)}50%{transform:translateX(90px) rotate(4deg)}100%{transform:translateX(-90px) rotate(-4deg)}}
+@keyframes ep-pulse-ring{0%{box-shadow:0 0 0 0 rgba(34,197,94,.65),0 0 45px rgba(34,197,94,.5)}70%{box-shadow:0 0 0 26px rgba(34,197,94,0),0 0 65px rgba(34,197,94,.75)}100%{box-shadow:0 0 0 0 rgba(34,197,94,0),0 0 45px rgba(34,197,94,.5)}}
+@keyframes ep-blink{0%,100%{opacity:1}50%{opacity:.35}}
+.ep-alert-card{animation:ep-spin3d 2.6s ease-in-out infinite,ep-pulse-ring 1.4s ease-out infinite;transform-style:preserve-3d;perspective:900px}
+.ep-alert-moto{display:inline-block;font-size:64px;animation:ep-ride 1.8s ease-in-out infinite}
+.ep-alert-siren{animation:ep-blink .7s step-start infinite}
+</style>
+</head>
+<body>
+<header>
+  <div class="logo">Entrega<span>Pira</span> 🛵</div>
+  <div class="beta">⚠️ APLICATIVO EM FASE DE TESTE</p><p class="small" id="online-light" style="font-weight:700"><span style="display:inline-block;width:12px;height:12px;border-radius:50%;background:#22c55e;box-shadow:0 0 10px #22c55e;vertical-align:middle"></span> <span id="online-text">ONLINE agora · rede ligada</span></p><p class="small" style="display:none"></div>
+</header>
+<main>
+<!-- INÍCIO / RECRUTAMENTO -->
+<section id="tab-home" class="active">
+  <div class="card">
+    <h1>EntregaPira</h1>
+    <p style="text-align:center;font-size:20px;font-weight:800;color:var(--text)">O que você quer fazer?</p>
+    <button class="btn btn-green" style="font-size:20px;padding:20px" onclick="showTab('courier')">🛵 SOU ENTREGADOR<br><span style="font-size:15px;font-weight:600">quero fazer entregas</span></button>
+    <button class="btn btn-dark" style="font-size:20px;padding:20px;border:2px solid var(--green2)" onclick="showTab('owner')">🏪 SOU EMPRESA<br><span style="font-size:15px;font-weight:600">quero lançar pedidos</span></button>
+    <p class="small" style="text-align:center">Toque em uma das opções acima. É grátis.</p><p class="small" id="parceiros-count" style="font-weight:700;color:var(--green)">🛵 Já somos parceiros cadastrados na rede. Você não está sozinho!</p><p class="small" style="display:none"></p>
+    <button class="btn btn-dark" id="install-btn" style="font-size:17px;padding:15px;border:2px solid var(--amber)" onclick="installApp()">📲 Baixar o aplicativo no celular</button>
+    <p class="small" style="text-align:center">Baixe uma vez e o ícone da EntregaPira fica na tela do seu celular, igual aplicativo. Não precisa abrir o Google toda hora, é só tocar no ícone.</p>
+    <p>A <strong style="color:var(--text)">EntregaPira</strong> é a rede de entregadores de Pirapora: conecta lanchonetes e motoboys da cidade. Começamos com o <strong style="color:var(--text)">Modo Fome Street Food</strong> e, funcionando, abrimos para outras lanchonetes.</p>
+    <ul>
+      <li>Você vê o <strong style="color:var(--text)">bairro e o valor da corrida</strong> (varia por bairro) e decide se aceita.</li>
+      <li>Sem obrigação de pegar corrida que não compensa. O primeiro que aceitar, pega.</li>
+      <li>Aceitou, começa o <strong style="color:var(--text)">cronômetro</strong>: prazo pra chegar na lanchonete e, depois da coleta, prazo pra entregar ao cliente.</li>
+      <li>Especificações claras no pedido, ex.: <strong style="color:var(--text)">levar a maquininha</strong>.</li>
+      <li>Pagamento da corrida via <strong style="color:var(--text)">Pix</strong>.</li><li>Taxa dentro de <strong style="color:var(--text)">Pirapora: mínimo R$ 6,40</strong> (1 litro de gasolina arredondado; média ANP em Minas Gerais de 13 a 19/12/2026: R$ 6,36), até R$ 8. Futuramente, cidades vizinhas: de R$ 15 a R$ 20.</li>
+    </ul>
+    <p class="small">⚠️ Estamos em <strong style="color:var(--amber)">fase de teste</strong>, validando com a primeira turma. Pode haver ajustes no caminho.</p>
+    <a class="btn btn-dark" href="https://whatsapp.com/channel/0029VbEhVWg35fLnzytRIA28" target="_blank" rel="noopener">📢 Canal ENTREGAS PIRAPORA no WhatsApp</a>
+    <a class="btn btn-dark" href="https://wa.me/5538998643291?text=Oi!%20Quero%20saber%20da%20EntregaPira" target="_blank" rel="noopener">Chamar no WhatsApp (38) 99864-3291</a>
+  </div>
+  <div class="card">
+    <h3>Como funciona</h3>
+    <p>1. Cadastre-se aqui.<br>2. A lanchonete aprova seu cadastro.<br>3. As corridas aparecem na aba Entregador.<br>4. Aceite pelo valor, colete e entregue dentro do prazo.<br>5. Receba via Pix.</p>
+  </div>
+</section>
+
+<!-- ENTREGADOR -->
+<section id="tab-courier">
+  <div id="courier-register" class="card">
+    <h2>🛵 Cadastro de entregador</h2><p class="small"><strong style="color:var(--text)">Você faz entregas?</strong> Preencha aqui. Se você tem empresa, volte e toque em SOU EMPRESA.</p>
+    <p class="small">Preencha e aguarde aprovação da lanchonete.</p>
+    <label>Nome completo</label><input id="c-name" autocomplete="name">
+    <label>WhatsApp (com DDD)</label><input id="c-whatsapp" inputmode="tel" placeholder="38999999999">
+    <label>Bairro onde mora</label><input id="c-neighborhood">
+    <label>Veículo</label>
+    <select id="c-vehicle"><option>Moto</option><option>Bicicleta</option><option>Carro</option><option>Outro</option></select>
+    <label>Horários disponíveis</label><input id="c-hours" placeholder="Ex.: seg a sáb, 18h às 23h">
+    <label>Chave Pix</label><input id="c-pix" placeholder="CPF, telefone, e-mail ou aleatória">
+    <button class="btn btn-green" onclick="registerCourier()">Enviar cadastro</button>
+    <p class="small" style="margin-top:14px">Já é cadastrado? Informe seu WhatsApp:</p>
+    <div class="row"><input id="c-login" inputmode="tel" placeholder="Seu WhatsApp"><button class="btn btn-dark" style="margin:0" onclick="loginCourier()">Entrar</button></div>
+  </div>
+
+  <div id="courier-pending" class="card" style="display:none">
+    <h2>⏳ Cadastro em análise</h2>
+    <p>Recebemos seu cadastro. A lanchonete vai aprovar e as corridas passam a aparecer aqui. Qualquer dúvida, chama no WhatsApp <a style="color:var(--green)" href="https://wa.me/5538998643291">(38) 99864-3291</a>.</p>
+    <button class="btn btn-dark" onclick="refreshCourier()">Verificar aprovação</button>
+    <button class="btn btn-dark" onclick="logoutCourier()">Sair / trocar WhatsApp</button>
+  </div>
+
+  <div id="courier-area" style="display:none">
+    <div class="card"><h2 id="courier-hello">Olá!</h2><p class="small">Corridas disponíveis pra você. O endereço completo só aparece depois que você aceita.</p>
+    <button class="btn btn-green btn-sm" id="sound-btn" onclick="enableSound()">🔔 Ativar alerta com som</button> <button class="btn btn-dark btn-sm" onclick="logoutCourier()">Sair</button><p class="small" id="sound-msg">Ative o som pra ouvir o alerta quando cair entrega nova com o aplicativo aberto.</p></div>
+    <div id="my-active"></div>
+    <h2 style="margin:18px 0 10px;font-size:30px">🛵 ENTREGA DISPONÍVEL</h2>
+    <div id="available-orders"></div>
+    <p class="small" style="margin:18px 0 6px;opacity:.75">— detalhes e contas, pra quem quiser conferir —</p>
+    <div class="card" id="lost-today" style="border:2px solid #f59e0b;background:linear-gradient(135deg,rgba(245,158,11,.16),rgba(34,197,94,.08))">
+      <h2 style="font-size:17px;opacity:.85">👀 Não deixa dinheiro passar</h2>
+      <div id="lost-today-body"><p class="small">Contando as corridas de hoje...</p></div>
+    </div>
+    <div class="card" id="fuel-calc">
+      <h2 style="font-size:17px;opacity:.85">⛽ Faz a conta antes de recusar</h2>
+      <p class="small">Referência: gasolina comum a <strong style="color:var(--text)">R$ 6,36 o litro</strong>, média ANP em Minas Gerais de 13 a 19/12/2026 (Montes Claros, no Norte de Minas, R$ 6,31; a ANP não coleta preço em Pirapora). O valor mínimo da corrida é R$ 6,40: 1 litro arredondado. E um litro não vai numa entrega só. Ajusta com os números da sua moto:</p>
+      <div class="row"><div><label>De onde você está até a retirada (km)</label><input id="fuel-km1" inputmode="decimal" value="5" oninput="renderFuelCalc()"></div><div><label>Da retirada até o cliente (km)</label><input id="fuel-km2" inputmode="decimal" value="5" oninput="renderFuelCalc()"></div></div>
+      <label style="margin-top:10px">Precisa voltar no estabelecimento?</label>
+      <div class="row"><button type="button" id="fuel-back-yes" class="btn" onclick="setFuelBack(true)">Sim, volto</button><button type="button" id="fuel-back-no" class="btn ghost" onclick="setFuelBack(false)">Não volto</button></div>
+      <div class="row"><div><label>Sua moto faz (km por litro)</label><input id="fuel-kml" inputmode="decimal" value="35" oninput="renderFuelCalc()"></div><div><label>Gasolina (R$ por litro)</label><input id="fuel-price" inputmode="decimal" value="6,36" oninput="renderFuelCalc()"></div></div>
+      <div id="fuel-result" style="margin-top:12px"></div>
+      <p class="small">Conta só da gasolina, antes de manutenção e do seu tempo. Quem aceita primeiro pega. 🛵</p>
+    </div>
+    <div class="card" id="stores-online"><h2 style="font-size:17px;opacity:.85">🏪 Lojas parceiras online</h2><p class="small">Essas lojas estão online e podem solicitar entrega a qualquer momento. Entregador mais próximo de cada loja, fique atento e se desloque para o local aproximado.</p><div id="stores-list"><p class="small">Carregando lojas...</p></div></div>
+    <h2 style="margin:20px 0 10px">Meus ganhos</h2>
+    <div class="kpi">
+      <div class="card"><div class="muted">A receber</div><div class="fee" id="earn-pending">R$ 0,00</div></div>
+      <div class="card"><div class="muted">Já recebido</div><div class="fee" id="earn-paid">R$ 0,00</div></div>
+    </div>
+    <div id="my-history" style="margin-top:14px"></div>
+  </div>
+</section>
+
+<!-- LANCHONETE -->
+<section id="tab-owner">
+  <div class="card" id="company-choice" style="text-align:center">
+    <h2>🏪 Área da empresa</h2>
+    <button class="btn btn-green" style="font-size:18px;padding:16px" onclick="document.getElementById('company-register').style.display='block';document.getElementById('owner-lock').style.display='none'">✨ Quero cadastrar minha empresa</button>
+    <button class="btn btn-dark" style="font-size:18px;padding:16px;border:2px solid var(--green2)" onclick="document.getElementById('company-register').style.display='none';document.getElementById('owner-lock').style.display='block'">🔐 Já sou empresa, quero entrar</button>
+  </div>
+  <div class="card" id="company-register" style="display:none">
+    <h2>🏪 Cadastro da sua empresa</h2><p class="small"><strong style="color:var(--text)">Você tem lanchonete, farmácia, padaria ou loja?</strong> Preencha aqui. Se você faz entregas, volte e toque em SOU ENTREGADOR.</p>
+    <p class="small">Farmácia, padaria, lanchonete ou loja: cadastre grátis. Depois da aprovação, sua empresa lança pedidos e paga a corrida via Pix direto ao entregador.</p>
+    <label>Nome da empresa</label><input id="e-name" placeholder="Ex.: Padaria do Centro">
+    <label>Segmento</label><select id="e-segment"><option>Lanchonete</option><option>Farmácia</option><option>Padaria</option><option>Loja</option><option>Outro</option></select>
+    <label>WhatsApp da empresa</label><input id="e-whatsapp" inputmode="tel" placeholder="(38) 9 0000-0000">
+    <label>Bairro</label><input id="e-neighborhood" placeholder="Bairro da empresa">
+    <label>Endereço</label><input id="e-address" placeholder="Rua, número">
+    <label>Horário de funcionamento</label><input id="e-hours" placeholder="Ex.: 18h às 23h">
+    <label>CNPJ ou Instagram da empresa (para comprovar)</label><input id="e-proof" placeholder="CNPJ ou @instagram da loja">
+    <button class="btn btn-green" style="font-size:18px;padding:16px" onclick="registerCompany()">Cadastrar minha empresa grátis</button>
+    <p class="small" id="company-msg"></p>
+  </div>
+
+  <div id="owner-lock" class="card" style="display:none">
+    <h2>🔐 Entrar como empresa</h2>
+    <p class="small" id="owner-lock-text">Acesso por código simples, guardado neste aparelho. É fase de teste: não compartilhe o código.</p>
+    <label>WhatsApp da empresa (o mesmo do cadastro)</label><input id="owner-wa" inputmode="tel" placeholder="(38) 9 0000-0000"><label id="owner-code-label">Código de acesso</label>
+    <input id="owner-code" type="password" inputmode="numeric" placeholder="••••">
+    <button class="btn btn-green" onclick="unlockOwner()">Entrar</button>
+  </div>
+
+  <div id="owner-area" style="display:none">
+    <div class="card" style="text-align:center">
+      <button class="btn btn-green" style="font-size:18px;padding:16px" onclick="document.getElementById('launch-form').style.display='block';document.getElementById('track-area').style.display='none'">🚀 Lançar novo pedido agora</button>
+      <button class="btn btn-dark" style="font-size:18px;padding:16px;border:2px solid var(--green2)" onclick="document.getElementById('launch-form').style.display='none';document.getElementById('track-area').style.display='block';refreshOwner()">📍 Acompanhar pedido em andamento</button>
+    </div>
+    <div class="card admin-only" id="admin-panel"><h2>👑 Visão do administrador</h2><p class="small">Empresas parceiras, pedidos em andamento e endereços para você orientar no canal e dar suporte.</p><div id="admin-summary"></div><button class="btn btn-dark" onclick="refreshOwner()">🔄 Atualizar visão</button></div>
+    <div class="card" id="launch-form" style="display:none">
+      <h2>Lançar pedido</h2><div id="couriers-online" style="border:1px solid var(--border);border-radius:14px;padding:14px;margin:10px 0;background:var(--card2)"><p class="small">🛵 Conferindo motoboys disponíveis…</p></div>
+      <label>Lanchonete</label><input id="o-store" value="Modo Fome Street Food">
+      <label>Bairro de entrega</label>
+      <select id="o-zone" onchange="applyZoneFee();renderCouriersOnline()"></select>
+      <input id="o-neighborhood-text" placeholder="Ou digite o bairro" style="margin-top:8px" oninput="renderCouriersOnline()">
+      <label>Endereço completo</label><input id="o-address" placeholder="Rua, número, referência">
+      <div class="row">
+        <div><label>Cliente</label><input id="o-customer"></div>
+        <div><label>WhatsApp do cliente</label><input id="o-customer-wa" inputmode="tel"></div>
+      </div>
+      <label>Itens do pedido</label><textarea id="o-items" placeholder="Ex.: 1 X-BIGODE + Coca lata"></textarea>
+      <div class="row">
+        <div><label>Valor da corrida (R$)</label><input id="o-fee" inputmode="decimal" placeholder="6,40 a 8,00" oninput="renderCompanyFuel()"><p class="small">Dentro de Pirapora: mínimo <strong style="color:var(--text)">R$ 6,40</strong>, máximo R$ 8. Cidades vizinhas, futuramente: R$ 15 a R$ 20.</p>
+<p class="small">⛽ <strong style="color:var(--text)">Por que esse mínimo?</strong> O preço é baseado na gasolina: R$ 6,40 é 1 litro arredondado (média ANP em Minas Gerais de 13 a 19/12/2026: R$ 6,36 o litro). A gente precisa ser justo pros dois lados: a empresa paga um valor que cabe no bolso e o motoboy não sai no prejuízo rodando pra entregar o seu pedido.</p>
+<label>Km total estimado da corrida (ida e volta)</label><input id="o-km" inputmode="decimal" value="10" oninput="renderCompanyFuel()">
+<div id="company-fuel" style="margin-top:8px"></div></div>
+        <div><label>Valor a cobrar do cliente (R$)</label><input id="o-collect" inputmode="decimal" placeholder="0,00"></div>
+      </div>
+      <label>Troco para (R$, se houver)</label><input id="o-change" inputmode="decimal" placeholder="Ex.: 50,00">
+      <label>Especificação</label><input id="o-spec" placeholder="Ex.: levar a maquininha">
+      <button class="btn btn-dark btn-sm" onclick="document.getElementById('o-spec').value='Levar a maquininha'">+ Levar a maquininha</button>
+      <div class="row">
+        <div><label>Prazo até a lanchonete (min)</label><input id="o-pickup-min" type="number" value="15"></div>
+        <div><label>Prazo de entrega (min)</label><input id="o-delivery-min" type="number" value="30"></div>
+      </div>
+      <button class="btn btn-green" onclick="createOrder()">Disponibilizar corrida</button>
+    </div>
+
+    <div id="track-area" style="display:none">
+    <h2 style="margin:16px 0 10px">📍 Acompanhar pedidos em andamento</h2>
+    <p class="small">Status em tempo real: aguardando entregador → aceito → coletado → saiu para entrega → entregue. Toque em Abrir rota no Maps para ver o trajeto até o cliente.</p>
+    <div id="owner-active"></div>
+    </div>
+
+    <div class="card admin-only">
+      <h2>🏪 Área separada — Empresas parceiras</h2><p class="small">Só empresas aqui. Toque no WhatsApp para falar com urgência.</p>
+      <div id="owner-companies"></div>
+    </div>
+    <div class="card admin-only">
+      <h2>🛵 Área separada — Motoboys parceiros</h2><p class="small">Só entregadores aqui. Toque no WhatsApp para falar com urgência.</p>
+      <div id="owner-couriers"></div>
+    </div>
+
+    <div class="card admin-only">
+      <h2>Valores por bairro</h2>
+      <div id="owner-zones"></div>
+      <div class="row">
+        <input id="z-name" placeholder="Bairro">
+        <input id="z-fee" inputmode="decimal" placeholder="Valor R$">
+      </div>
+      <button class="btn btn-dark" onclick="addZone()">Adicionar bairro</button>
+    </div>
+
+    <h2 style="margin:16px 0 10px">Histórico e pagamentos</h2>
+    <div id="owner-history"></div>
+    <button class="btn btn-dark" onclick="lockOwner()">Bloquear área da lanchonete</button>
+  </div>
+</section>
+<div id="new-order-alert" style="display:none;position:fixed;inset:0;z-index:2000;background:rgba(0,0,0,.82);padding:22px;align-items:center;justify-content:center"><div class="ep-alert-card" style="background:linear-gradient(145deg,#052e16,#111827 55%,#1e1b4b);border:3px solid #22c55e;border-radius:26px;padding:26px;max-width:420px;width:100%;text-align:center"><p class="ep-alert-siren" style="font-size:30px;margin:0">🚨🚨🚨</p><p style="margin:6px 0"><span class="ep-alert-moto">🛵💨</span></p><p style="font-size:34px;margin:0">📦</p><h2 style="color:#fff;font-size:32px;margin:8px 0">ENTREGA NOVA<br>TE ESPERANDO!</h2><p style="color:#fbbf24;font-weight:800;margin:0">Mesmo sem som, você viu. Corre que outro pega!</p><div id="new-order-alert-body" style="color:#e5e7eb;font-size:19px;line-height:1.5;margin:12px 0"></div><button class="btn btn-green" style="font-size:19px;padding:16px" onclick="closeNewOrderAlert()">Ver a corrida agora</button></div></div>
+</main>
+
+<a id="support-fab" href="https://wa.me/5538998643291?text=Oi!%20Preciso%20de%20suporte%20urgente%20na%20EntregaPira." target="_blank" rel="noopener" style="position:fixed;right:14px;bottom:150px;z-index:999;background:#dc2626;color:#fff;font-weight:800;padding:14px 16px;border-radius:999px;text-decoration:none;box-shadow:0 8px 24px rgba(0,0,0,.45)">🆘 Suporte urgente</a>
+<nav>
+  <button id="nav-home" class="active" onclick="showTab('home')">🏠 Início</button>
+  <button id="nav-courier" onclick="showTab('courier')">🛵 Entregador</button>
+  <button id="nav-owner" onclick="showTab('owner')">🍔 Lanchonete</button>
+</nav>
+<div class="toast" id="toast"></div>
+
+<script>
+const SUPABASE_URL = 'https://ghuztbdlewabihvjpmlk.supabase.co';
+const SUPABASE_KEY = 'sb_publishable_LIj11cVWHTuf9d-hKIngFQ_fdgnjPAD';
+const db = supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
+const STORE_WHATSAPP = '5538998643291';
+
+let me = null;            // entregador logado
+let zones = [];
+let ownerUnlocked = localStorage.getItem('ep_owner_unlocked')==='1';
+let ownerRole = localStorage.getItem('ep_owner_role')||'';
+let ownerCompany = localStorage.getItem('ep_owner_company')||'';
+let presenceChannel=null; let onlineCouriers=[];
+let audioCtx=null; let ordersChannel=null; const alertedOrders=new Set(); let knownAvailable=null;
+
+const $ = id => document.getElementById(id);
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const money = v => 'R$ ' + Number(v || 0).toFixed(2).replace('.', ',');
+const parseMoney = v => { const n = parseFloat(String(v || '').replace(/\./g,'').replace(',','.')); return isNaN(n) ? 0 : n; };
+const digits = s => String(s || '').replace(/\D/g, '');
+
+function toast(msg){ const t=$('toast'); t.textContent=msg; t.style.display='block'; setTimeout(()=>t.style.display='none', 4000); }
+
+function showTab(name){
+  localStorage.setItem('ep_tab',name);
+  ['home','courier','owner'].forEach(n=>{
+    $('tab-'+n).classList.toggle('active', n===name);
+    $('nav-'+n).classList.toggle('active', n===name);
+  });
+  window.scrollTo(0,0);
+  refreshAll();
+}
+
+/* ---------- cronômetro ---------- */
+function deadlineInfo(order){
+  if(order.status==='accepted' && order.accepted_at){
+    const end = new Date(order.accepted_at).getTime() + (order.pickup_deadline_min||15)*60000;
+    return {label:'⏱️ Prazo pra chegar na lanchonete', end};
+  }
+  if(order.status==='picked_up' && order.picked_up_at){
+    const end = new Date(order.picked_up_at).getTime() + (order.delivery_deadline_min||30)*60000;
+    return {label:'⏱️ Prazo pra entregar ao cliente', end};
+  }
+  return null;
+}
+function timerHtml(order){
+  const d = deadlineInfo(order);
+  if(!d) return '';
+  return `<p class="small">${d.label}</p><div class="timer" data-deadline="${d.end}">--:--</div>`;
+}
+function tickTimers(){
+  document.querySelectorAll('[data-deadline]').forEach(el=>{
+    const diff = Number(el.dataset.deadline) - Date.now();
+    const late = diff < 0;
+    const abs = Math.abs(diff);
+    const mm = String(Math.floor(abs/60000)).padStart(2,'0');
+    const ss = String(Math.floor(abs%60000/1000)).padStart(2,'0');
+    el.textContent = (late ? 'ATRASADO +' : '') + mm + ':' + ss;
+    el.classList.toggle('late', late);
+  });
+}
+setInterval(tickTimers, 1000);
+
+function wasLate(order){
+  if(!order.delivered_at) return false;
+  if(order.picked_up_at){
+    return new Date(order.delivered_at) > new Date(order.picked_up_at).getTime() + (order.delivery_deadline_min||30)*60000;
+  }
+  return false;
+}
+
+/* ---------- entregador ---------- */
+async function registerCourier(){
+  const payload = {
+    name: $('c-name').value.trim(),
+    whatsapp: digits($('c-whatsapp').value),
+    neighborhood: $('c-neighborhood').value.trim(),
+    vehicle: $('c-vehicle').value,
+    available_hours: $('c-hours').value.trim(),
+    pix_key: $('c-pix').value.trim(),
+    status: 'pending'
+  };
+  if(!payload.name || payload.whatsapp.length < 10){ toast('Preencha nome e WhatsApp válido.'); return; }
+  const {error} = await db.from('couriers').insert(payload);
+  if(error){ toast('Erro ao cadastrar: ' + error.message); return; }
+  localStorage.setItem('ep_courier_whatsapp', payload.whatsapp);
+  toast('Cadastro enviado! Aguarde a aprovação.');
+  refreshCourier();
+}
+async function loginCourier(){
+  const wa = digits($('c-login').value);
+  if(wa.length < 10){ toast('Informe seu WhatsApp com DDD.'); return; }
+  localStorage.setItem('ep_courier_whatsapp', wa);
+  refreshCourier();
+}
+function logoutCourier(){
+  localStorage.removeItem('ep_courier_whatsapp');
+  me = null;
+  $('courier-register').style.display='block';
+  $('courier-pending').style.display='none';
+  $('courier-area').style.display='none';
+}
+function startPresence(){
+  if(presenceChannel) return;
+  presenceChannel=db.channel('entregapira-online',{config:{presence:{key:(me&&me.id)||('empresa-'+Math.random().toString(36).slice(2))}}});
+  presenceChannel.on('presence',{event:'sync'},()=>{
+    const state=presenceChannel.presenceState();
+    onlineCouriers=Object.values(state).flat().filter(x=>x&&x.role==='courier');
+    renderCouriersOnline();
+  });
+  presenceChannel.subscribe(async status=>{
+    if(status==='SUBSCRIBED' && me && me.status==='approved'){
+      await presenceChannel.track({role:'courier',id:me.id,name:me.name,neighborhood:me.neighborhood,online_at:new Date().toISOString()});
+    }
+  });
+}
+async function renderCouriersOnline(){
+  const el=document.getElementById('couriers-online'); if(!el) return;
+  const {data}=await db.from('couriers').select('id,status,vehicle,neighborhood');
+  const total=(data||[]).filter(c=>c.status==='approved'&&c.vehicle!=='EMPRESA').length;
+  const bairro=($('o-neighborhood-text')&&$('o-neighborhood-text').value.trim())||($('o-zone')&&$('o-zone').value)||'';
+  const naRegiao=bairro?onlineCouriers.filter(c=>String(c.neighborhood||'').toLowerCase()===bairro.toLowerCase()).length:null;
+  el.innerHTML='<p style="font-size:19px;line-height:1.45">🛵 São <strong style="color:var(--text)">'+total+' motoboys</strong> na rede<br><span style="display:inline-block;width:11px;height:11px;border-radius:50%;background:#22c55e;box-shadow:0 0 9px #22c55e"></span> <strong style="color:var(--green)">'+onlineCouriers.length+' online agora</strong>'+(naRegiao!==null?'<br>📍 <strong style="color:var(--text)">'+naRegiao+' online na região</strong> ('+esc(bairro)+')':'<br><span class="small">Selecione o bairro de entrega pra ver quantos estão online na região.</span>')+'</p><p class="small">Online = motoboy com o aplicativo aberto agora. Atualiza sozinho.</p>';
+}
+function enableSound(){
+  try{ audioCtx=audioCtx||new (window.AudioContext||window.webkitAudioContext)(); audioCtx.resume(); beepAlert(); localStorage.setItem('ep_sound_on','1');
+    const b=document.getElementById('sound-btn'); if(b)b.textContent='🔔 Alerta com som ativado';
+    const m=document.getElementById('sound-msg'); if(m)m.textContent='Som ativado. Quando cair entrega nova com o aplicativo aberto, toca o alerta e vibra.';
+  }catch(e){ toast('Seu navegador bloqueou o som. Toque de novo.'); }
+}
+function beepAlert(){
+  if(!audioCtx) return;
+  [880,1174,880,1174].forEach((freq,i)=>{
+    const o=audioCtx.createOscillator(), g=audioCtx.createGain();
+    o.type='sine'; o.frequency.value=freq; g.gain.setValueAtTime(0.0001,audioCtx.currentTime+i*0.28);
+    g.gain.exponentialRampToValueAtTime(0.35,audioCtx.currentTime+i*0.28+0.03);
+    g.gain.exponentialRampToValueAtTime(0.0001,audioCtx.currentTime+i*0.28+0.25);
+    o.connect(g).connect(audioCtx.destination); o.start(audioCtx.currentTime+i*0.28); o.stop(audioCtx.currentTime+i*0.28+0.27);
+  });
+}
+function closeNewOrderAlert(){ document.getElementById('new-order-alert').style.display='none'; showTab('courier'); refreshCourier(); }
+function showNewOrderAlert(o){
+  if(alertedOrders.has(o.id)) return; alertedOrders.add(o.id);
+  document.getElementById('new-order-alert-body').innerHTML='<strong>'+esc(o.store_name)+'</strong><br>\u{1F4CD} Bairro: '+esc(o.neighborhood)+'<br>\u{1F4B0} Corrida: <strong style="color:#22c55e">'+money(o.fee)+'</strong><br><span style="font-size:15px">Quem aceitar primeiro pega.</span>';
+  document.getElementById('new-order-alert').style.display='flex';
+  beepAlert(); if(navigator.vibrate)navigator.vibrate([300,120,300,120,500]);
+}
+function startOrderAlerts(){
+  if(ordersChannel) return;
+  ordersChannel=db.channel('entregapira-orders-alert')
+    .on('postgres_changes',{event:'INSERT',schema:'public',table:'orders'},payload=>{
+      const o=payload.new;
+      if(!me||me.status!=='approved'||o.status!=='available'||alertedOrders.has(o.id)) return;
+      showNewOrderAlert(o); refreshCourier();
+    }).subscribe();
+}
+function parseOpens(c){
+  const m=String(c.available_hours||'').match(/\|ABERTURAS:(\d+)\|ULTIMO:([^|]*)/);
+  return m?{count:Number(m[1]),last:m[2]}:{count:0,last:''};
+}
+function cleanHours(c){ return String(c.available_hours||'').replace(/\|ABERTURAS:\d+\|ULTIMO:[^|]*/,''); }
+async function registerOpen(){
+  if(!me||me.status!=='approved') return;
+  if(sessionStorage.getItem('ep_open_counted')===me.id) return;
+  sessionStorage.setItem('ep_open_counted',me.id);
+  const info=parseOpens(me);
+  const value=cleanHours(me)+'|ABERTURAS:'+(info.count+1)+'|ULTIMO:'+new Date().toISOString();
+  await db.from('couriers').update({available_hours:value}).eq('id',me.id);
+  me.available_hours=value;
+}
+async function refreshCourier(){
+  const wa = localStorage.getItem('ep_courier_whatsapp');
+  if(!wa) return;
+  const {data, error} = await db.from('couriers').select('*').eq('whatsapp', wa).order('created_at',{ascending:false}).limit(1);
+  if(error || !data || !data.length){
+    $('courier-register').style.display='block';
+    $('courier-pending').style.display='none';
+    $('courier-area').style.display='none';
+    if(wa) toast('WhatsApp não encontrado. Faça o cadastro.');
+    return;
+  }
+  me = data[0];
+  $('courier-register').style.display='none';
+  if(me.status !== 'approved'){
+    $('courier-pending').style.display='block';
+    $('courier-area').style.display='none';
+    return;
+  }
+  $('courier-pending').style.display='none';
+  $('courier-area').style.display='block';
+  $('courier-hello').textContent = 'Olá, ' + me.name.split(' ')[0] + '! 🛵';
+  startPresence(); startOrderAlerts(); registerOpen();
+  if(localStorage.getItem('ep_sound_on')==='1'){ const b=document.getElementById('sound-btn'); if(b)b.textContent='🔔 Alerta com som ativado (toque pra testar)'; }
+  await loadCourierOrders();
+}
+
+async function sweepExpired(){
+  const {data} = await db.from('orders').select('*').eq('status','accepted');
+  for(const o of (data||[])){
+    if(o.accepted_at && Date.now() > new Date(o.accepted_at).getTime() + (o.pickup_deadline_min||15)*60000){
+      await db.from('orders').update({status:'available',courier_id:null,courier_name:null,accepted_at:null,paid:false}).eq('id',o.id).eq('status','accepted');
+    }
+  }
+}
+async function loadStoresOnline(){
+  const el=document.getElementById('stores-list'); if(!el) return;
+  const {data}=await db.from('couriers').select('*').eq('vehicle','EMPRESA').eq('status','approved');
+  const lojas=[{name:'Modo Fome Street Food',neighborhood:'Centro',available_hours:'Lanchonete · 17h às 23h'}].concat(data||[]);
+  el.innerHTML=lojas.map(c=>'<div style="display:flex;justify-content:space-between;align-items:center;padding:10px 0;border-bottom:1px solid var(--border)"><div><strong style="color:var(--text)">'+esc(c.name)+'</strong><p class="small">'+esc(c.neighborhood)+' · '+esc(String(c.available_hours||'').split('· Comprovação')[0])+'</p><p class="small" style="color:var(--green);font-weight:700">🛵 Entregador mais próximo: fique atento, se desloque para o bairro '+esc(c.neighborhood)+'</p></div><span style="white-space:nowrap;font-weight:800;color:var(--green)"><span style="display:inline-block;width:11px;height:11px;border-radius:50%;background:#22c55e;box-shadow:0 0 9px #22c55e"></span> ONLINE</span></div>').join('');
+}
+function fuelNum(id,fallback){ const el=document.getElementById(id); const v=el?parseFloat(String(el.value).replace(',','.')):NaN; return isFinite(v)&&v>0?v:fallback; }
+let fuelBack=true;
+function setFuelBack(v){ fuelBack=v; renderFuelCalc(); }
+function fuelSettings(){ const km1=fuelNum('fuel-km1',5), km2=fuelNum('fuel-km2',5); return {km1:km1, km2:km2, back:fuelBack, km:km1+km2+(fuelBack?km2:0), kml:fuelNum('fuel-kml',35), price:fuelNum('fuel-price',6.36)}; }
+function fuelCostFor(fee){ const s=fuelSettings(); const cost=s.km/s.kml*s.price; return {cost:cost,left:Number(fee||0)-cost,perKm:s.price/s.kml,km:s.km,kml:s.kml,price:s.price}; }
+function renderFuelCalc(){ const el=document.getElementById('fuel-result'); if(!el) return; const s=fuelSettings();
+  const by=document.getElementById('fuel-back-yes'), bn=document.getElementById('fuel-back-no');
+  if(by&&bn){ by.className='btn'+(s.back?'':' ghost'); bn.className='btn'+(s.back?' ghost':''); }
+  const gas=s.km/s.kml*s.price;
+  el.innerHTML='<p class="small">Quilometragem toda: '+String(s.km1).replace('.',',')+' km até a retirada + '+String(s.km2).replace('.',',')+' km até o cliente'+(s.back?' + '+String(s.km2).replace('.',',')+' km de volta ao estabelecimento':' (sem volta)')+' = <strong style="color:var(--text)">'+String(s.km).replace('.',',')+' km</strong>.</p>'
+  +'<p style="font-size:17px">⛽ Você vai gastar <strong style="color:#f59e0b">'+money(gas)+'</strong> de gasolina.</p>'
+  +'<div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:10px">'
+  +'<div style="border:1px solid var(--border);border-radius:12px;padding:12px"><strong style="color:var(--text)">Corrida de R$ 8,00</strong><p class="small">Sobram livres<br><strong style="color:var(--green);font-size:22px">'+money(8-gas)+'</strong></p></div>'
+  +'<div style="border:1px solid var(--border);border-radius:12px;padding:12px"><strong style="color:var(--text)">Corrida mínima R$ 6,40</strong><p class="small">Sobram livres<br><strong style="color:var(--green);font-size:22px">'+money(6.40-gas)+'</strong></p></div></div>'
+  +'<p class="small">Conta só da gasolina, antes de manutenção e do seu tempo. Quem interessar pega, quem não interessar não pega.</p>';
+  try{ localStorage.setItem('ep_fuel_calc_v4',JSON.stringify(s)); }catch(e){}
+}
+function restoreFuelCalc(){ try{ const s=JSON.parse(localStorage.getItem('ep_fuel_calc_v4')||'null'); if(s){ if(s.km1!=null)$('fuel-km1').value=String(s.km1).replace('.',','); if(s.km2!=null)$('fuel-km2').value=String(s.km2).replace('.',','); if(s.kml)$('fuel-kml').value=String(s.kml).replace('.',','); if(s.price)$('fuel-price').value=String(s.price).replace('.',','); fuelBack=s.back!==false; } }catch(e){} renderFuelCalc(); }
+async function loadCourierOrders(){ loadStoresOnline(); restoreFuelCalc();
+  await sweepExpired();
+  if(!me || me.status!=='approved') return;
+  const {data: available} = await db.from('orders').select('*').eq('status','available').order('created_at',{ascending:true});
+  const availIds=new Set((available||[]).map(o=>o.id));
+  if(knownAvailable===null){ if(available&&available.length) showNewOrderAlert(available[available.length-1]); }
+  else { (available||[]).filter(o=>!knownAvailable.has(o.id)).forEach(showNewOrderAlert); }
+  knownAvailable=availIds;
+  const {data: mine} = await db.from('orders').select('*').eq('courier_id', me.id).order('created_at',{ascending:false});
+  const startToday=new Date(); startToday.setHours(0,0,0,0);
+  const {data: todayOrders} = await db.from('orders').select('fee,status,courier_id,created_at').gte('created_at',startToday.toISOString());
+  const takenStatuses=['accepted','picked_up','paid_in_transit','delivered','payment_sent','completed'];
+  const lostToday=(todayOrders||[]).filter(o=>o.courier_id && o.courier_id!==me.id && takenStatuses.includes(o.status));
+  const lostValue=lostToday.reduce((s,o)=>s+Number(o.fee||0),0);
+  const mineToday=(todayOrders||[]).filter(o=>o.courier_id===me.id && takenStatuses.includes(o.status));
+  const mineTodayValue=mineToday.reduce((s,o)=>s+Number(o.fee||0),0);
+  const availableValue=(available||[]).reduce((s,o)=>s+Number(o.fee||0),0);
+  const lostEl=document.getElementById('lost-today-body');
+  if(lostEl) lostEl.innerHTML = lostToday.length
+    ? '<p style="font-size:21px;line-height:1.4">Você perdeu <strong style="color:#f59e0b">'+lostToday.length+' '+(lostToday.length===1?'entrega':'entregas')+' hoje</strong> <strong style="color:var(--text)">('+money(lostValue)+')</strong></p><p class="small">Foram corridas de hoje que outro entregador pegou. Você fez '+mineToday.length+' hoje ('+money(mineTodayValue)+').'+((available&&available.length)?' <strong style="color:var(--green)">Agora tem '+available.length+' esperando ('+money(availableValue)+') — não deixa passar também.</strong>':' Fica de olho: a próxima pode ser sua.')+'</p>'
+    : '<p style="font-size:20px;line-height:1.4">Nenhuma entrega passou pra outro hoje. <strong style="color:var(--green)">(R$ 0,00 perdido)</strong></p><p class="small">Você fez '+mineToday.length+' hoje ('+money(mineTodayValue)+').'+((available&&available.length)?' <strong style="color:var(--green)">Agora tem '+available.length+' esperando ('+money(availableValue)+') — pega antes que outro pegue.</strong>':' Quando sair corrida, quem aceita primeiro pega.')+'</p>';
+
+  const active = (mine||[]).filter(o=>['accepted','picked_up','paid_in_transit'].includes(o.status));
+  $('my-active').innerHTML = active.map(o=>`
+    <div class="card" style="border-color:var(--green2)">
+      <span class="badge">${o.status==='accepted'?'A caminho da lanchonete':'A caminho do cliente'}</span>
+      <div class="fee">${money(o.fee)}</div>
+      <p><strong style="color:var(--text)">${esc(o.store_name)}</strong> → ${esc(o.neighborhood)}</p>
+      <p>📍 ${esc(o.address)}</p>
+      <a class="btn btn-dark" target="_blank" rel="noopener" href="https://www.google.com/maps/dir/?api=1&destination=${encodeURIComponent(o.status==='accepted' ? (o.store_name+' Pirapora MG') : (o.address+', '+o.neighborhood+', Pirapora MG'))}">🧭 Abrir GPS ${o.status==='accepted'?'até a lanchonete':'até o cliente'}</a>
+      <p class="small">${o.status==='accepted'?'Passo 1: vá até a lanchonete, pegue o pedido e toque em Cheguei / coletei.':'Passo 2: entregue ao cliente, confira o pagamento e toque em Entreguei.'}</p>
+      <p class="small">💠 Pagamento da corrida: ${money(o.fee)} via Pix, direto da empresa para você, na sua chave cadastrada. Depois de entregar, a corrida fica como A receber até a empresa marcar como paga.</p>
+      <p>👤 ${esc(o.customer_name)} ${o.customer_whatsapp?`· <a style="color:var(--green)" href="https://wa.me/55${digits(o.customer_whatsapp)}" target="_blank">WhatsApp</a>`:''}</p>
+      <p>🍔 ${esc(o.items)}</p>
+      ${o.spec?`<p><span class="badge spec">⚠️ ${esc(o.spec)}</span></p>`:''}
+      ${Number(o.collect_amount)>0?`<p>💵 Cobrar do cliente: <strong style="color:var(--text)">${money(o.collect_amount)}</strong>${Number(o.change_for)>0?` · troco para ${money(o.change_for)}`:''}</p>`:'<p>✅ Já pago, nada a cobrar.</p>'}
+      ${timerHtml(o)}
+      ${o.status==='picked_up' && !o.paid?`<p><strong style="color:var(--text)">⏱️ Aguardando a empresa pagar sua corrida de ${money(o.fee)} via Pix.</strong><br><span class="small">Prazo da empresa: 5 minutos a partir da coleta (${new Date(new Date(o.picked_up_at).getTime()+5*60000).toLocaleTimeString('pt-BR',{hour:'2-digit',minute:'2-digit'})}). Você só conclui a entrega depois de confirmar o recebimento. Sem Pix, sem prejuízo pra você.</span></p>`:''}
+      ${o.status==='picked_up' && o.paid?`<p><strong style="color:var(--text)">A empresa informou que pagou ${money(o.fee)} via Pix na sua chave cadastrada.</strong> Confira no banco.</p><button class="btn btn-green" onclick="confirmReceiptTransit('${o.id}')">✅ Recebi o Pix, confirmar e seguir pra entrega</button><button class="btn btn-dark btn-sm" onclick="toast('Avise a empresa no WhatsApp que o Pix ainda não caiu. Não conclua a corrida sem receber.')">Ainda não caiu</button><a class="btn btn-dark btn-sm" href="https://wa.me/5538998643291?text=Oi!%20Estou%20com%20problema%20no%20Pix%20de%20uma%20corrida%20da%20EntregaPira%2C%20preciso%20de%20ajuda." target="_blank" rel="noopener">🆘 Outro problema de pagamento? Contate o suporte</a>`:''}
+      ${o.status==='paid_in_transit'?`<p class="small">✅ Pix da corrida recebido e confirmado. Agora é entregar ao cliente.${Number(o.collect_amount)>0?' <strong style="color:var(--text)">O cliente paga você na entrega: '+money(o.collect_amount)+(Number(o.change_for)>0?' (troco para '+money(o.change_for)+')':'')+'. Receba, confira e só então marque Entreguei.</strong>':''}</p>`:''}
+      ${o.status==='accepted'
+        ? `<button class="btn btn-green" onclick="pickupOrder('${o.id}')">Cheguei / coletei o pedido</button><p class="small">Ao coletar, começa o prazo de 5 minutos para a empresa pagar sua corrida via Pix.</p>`
+        : o.status==='paid_in_transit'
+        ? `<button class="btn btn-green" onclick="deliverOrder('${o.id}')">Entreguei ✅</button>`
+        : `<button class="btn btn-green" disabled style="opacity:.4">Entreguei (libera após confirmar o Pix)</button>`}
+    </div>`).join('');
+
+  $('available-orders').innerHTML = (available && available.length)
+    ? available.map(o=>`
+      <div class="card" style="border:3px solid var(--green2);padding:22px">
+        <p style="font-size:19px">🏪 ${esc(o.store_name)}</p>
+        <h3 style="font-size:30px;margin:6px 0">📍 ${esc(o.neighborhood)}</h3>
+        <div class="fee" style="font-size:46px">${money(o.fee)}</div>
+        ${o.spec?`<p><span class="badge spec">⚠️ ${esc(o.spec)}</span></p>`:''}
+        <p class="small">⏱️ ${o.pickup_deadline_min||15} min pra chegar na lanchonete · ${o.delivery_deadline_min||30} min pra entregar</p>
+        <p style="font-size:11px;opacity:.65;line-height:1.5">⛽ Conta detalhada: rodando ${String(fuelSettings().km).replace('.',',')} km no total, gasolina ≈ <strong style="color:#f59e0b">${money(fuelCostFor(o.fee).cost)}</strong> e sobram <strong style="color:var(--green)">${money(fuelCostFor(o.fee).left)}</strong> depois da gasolina.</p>
+        <button class="btn btn-green" onclick="acceptOrder('${o.id}')" ${active.length?'disabled style="opacity:.4"':''} style="font-size:22px;padding:20px">✅ ACEITAR ESSA ENTREGA</button>
+        ${active.length?'<p class="small">Conclua a corrida atual pra aceitar outra.</p>':''}
+      </div>`).join('')
+    : '<div class="empty">Nenhuma corrida disponível agora. Fica de olho, atualiza sozinho. 👀</div>';
+
+  const done = (mine||[]).filter(o=>['delivered','payment_sent','completed'].includes(o.status));
+  $('earn-pending').textContent = money(done.filter(o=>o.status!=='completed').reduce((s,o)=>s+Number(o.fee||0),0));
+  $('earn-paid').textContent = money(done.filter(o=>o.status==='completed').reduce((s,o)=>s+Number(o.fee||0),0));
+  $('my-history').innerHTML = done.length ? done.map(o=>`
+    <div class="card">
+      <p><strong style="color:var(--text)">${esc(o.neighborhood)}</strong> · ${money(o.fee)} ${o.status==='completed'?'<span class="badge">Recebido e confirmado ✅</span>':o.status==='payment_sent'?'<span class="badge spec">Empresa informou pagamento</span>':'<span class="badge spec">Aguardando pagamento da empresa</span>'} ${wasLate(o)?'<span class="badge late">Entregue com atraso</span>':''}</p>
+      <p class="small">Entregue em ${new Date(o.delivered_at).toLocaleString('pt-BR')} · ${esc(o.store_name)} deve ${money(o.fee)} na sua chave Pix cadastrada.</p>
+      ${o.status==='payment_sent'?`<p><strong style="color:var(--text)">A empresa informou que pagou ${money(o.fee)} via Pix.</strong> Confira no seu banco.</p><button class="btn btn-green" onclick="confirmReceipt('${o.id}')">✅ Recebi o Pix, confirmar</button><button class="btn btn-dark btn-sm" onclick="toast('Avise a empresa no WhatsApp que o Pix ainda não caiu.')">Ainda não caiu</button>`:''}
+      ${o.status==='delivered'?'<p class="small">⏳ Assim que a empresa pagar e informar aqui, aparece o botão para você confirmar o recebimento.</p>':''}
+    </div>`).join('') : '<div class="empty">Nenhuma entrega ainda.</div>';
+  tickTimers();
+}
+async function acceptOrder(id){
+  if(!confirm('Aceitar essa corrida? O cronômetro pra chegar na lanchonete começa agora.')) return;
+  const {data, error} = await db.from('orders')
+    .update({status:'accepted', courier_id:me.id, courier_name:me.name, accepted_at:new Date().toISOString()})
+    .eq('id', id).eq('status','available').select();
+  if(error){ toast('Erro: ' + error.message); return; }
+  if(!data || !data.length){ toast('Outro entregador pegou essa corrida. 😕'); }
+  else toast('Corrida sua! Cronômetro correndo. 🛵');
+  loadCourierOrders();
+}
+async function pickupOrder(id){
+  if(!confirm('Confirmar que você chegou na lanchonete e coletou o pedido? O cronômetro de entrega começa agora.')) return;
+  const {error} = await db.from('orders').update({status:'picked_up', picked_up_at:new Date().toISOString()}).eq('id',id).eq('courier_id',me.id);
+  if(error){ toast('Erro: '+error.message); return; }
+  toast('Coletado! Agora é entregar no prazo. ⏱️');
+  loadCourierOrders();
+}
+async function deliverOrder(id){
+  if(!confirm('Confirmar que você entregou ao cliente e, se era pagamento na entrega, recebeu e conferiu o valor dele?')) return;
+  const cur=(await db.from('orders').select('status').eq('id',id).single()).data; const {error} = await db.from('orders').update({status:cur&&cur.status==='paid_in_transit'?'completed':'delivered', delivered_at:new Date().toISOString()}).eq('id',id).eq('courier_id',me.id);
+  if(error){ toast('Erro: '+error.message); return; }
+  toast('Entrega concluída! Corrida a receber via Pix. 🎉');
+  loadCourierOrders();
+}
+
+async function registerCompany(){
+  const name=$('e-name').value.trim(), wa=digits($('e-whatsapp').value);
+  if(!name || wa.length<10){ toast('Preencha nome da empresa e WhatsApp.'); return; }
+  const {error}=await db.from('couriers').insert({name,whatsapp:wa,neighborhood:$('e-neighborhood').value.trim(),vehicle:'EMPRESA',available_hours:$('e-segment').value+' · '+$('e-hours').value.trim()+' · Comprovação: '+$('e-proof').value.trim(),pix_key:$('e-address').value.trim(),status:'pending'});
+  if(error){ toast('Erro: '+error.message); return; }
+  $('company-msg').textContent='✅ Cadastro recebido! Aguarde aprovação. Avisaremos no WhatsApp da empresa.';
+  toast('Empresa cadastrada! Aguarde aprovação. 🏪');
+}
+/* ---------- lanchonete ---------- */
+async function hashCode(code){
+  const buf = await crypto.subtle.digest('SHA-256', new TextEncoder().encode('entregapira:'+code));
+  return [...new Uint8Array(buf)].map(b=>b.toString(16).padStart(2,'0')).join('');
+}
+function ownerLockUi(){
+  const has = !!localStorage.getItem('ep_owner_code_hash');
+  $('owner-lock-text').textContent = has
+    ? 'Digite seu código de acesso. Fase de teste: código guardado neste aparelho.'
+    : 'Primeira vez neste aparelho: defina um código de acesso simples (só números, fácil de lembrar). Fase de teste: ele fica guardado neste aparelho, não compartilhe.';
+  $('owner-code-label').textContent = has ? 'Código de acesso' : 'Defina seu código';
+}
+function applyRoleUi(){
+  const isAdmin=ownerRole==='admin';
+  document.querySelectorAll('.admin-only').forEach(el=>el.style.display=isAdmin?'block':'none');
+  const store=$('o-store');
+  if(store){ if(!isAdmin && ownerCompany){ store.value=ownerCompany; store.readOnly=true; } else { store.readOnly=false; } }
+}
+async function unlockOwner(){
+  const wa=digits($('owner-wa').value);
+  const code=$('owner-code').value.trim();
+  if(wa.length<10){ toast('Informe o WhatsApp da empresa com DDD.'); return; }
+  if(code.length<4){ toast('Código com pelo menos 4 dígitos.'); return; }
+  const isAdmin=wa.endsWith('38998643291');
+  let companyName='';
+  if(!isAdmin){
+    const {data}=await db.from('couriers').select('*').eq('vehicle','EMPRESA').eq('whatsapp',wa).eq('status','approved').limit(1);
+    if(!data||!data.length){ toast('Empresa não encontrada ou ainda não aprovada. Confira o WhatsApp do cadastro ou fale com o suporte.'); return; }
+    companyName=data[0].name;
+  }
+  const hash=await hashCode(wa+':'+code);
+  const savedKey='ep_owner_code_hash_'+wa;
+  const saved=localStorage.getItem(savedKey);
+  if(!saved){ localStorage.setItem(savedKey,hash); toast('Código definido neste aparelho. 🔐'); }
+  else if(saved!==hash){ toast('Código errado.'); return; }
+  ownerUnlocked=true; ownerRole=isAdmin?'admin':'company'; ownerCompany=companyName;
+  localStorage.setItem('ep_owner_unlocked','1'); localStorage.setItem('ep_owner_role',ownerRole); localStorage.setItem('ep_owner_company',ownerCompany);
+  $('owner-lock').style.display='none';
+  document.getElementById('company-register').style.display='none';
+  document.getElementById('company-choice').style.display='none';
+  $('owner-area').style.display='block';
+  applyRoleUi();
+  toast(isAdmin?'Bem-vindo, administrador 👑':'Bem-vinda, '+companyName+' 🏪');
+  refreshOwner();
+}
+function lockOwner(){
+  ownerUnlocked=false; ownerRole=''; ownerCompany=''; localStorage.removeItem('ep_owner_unlocked'); localStorage.removeItem('ep_owner_role'); localStorage.removeItem('ep_owner_company');
+  document.getElementById('company-choice').style.display='block';
+  $('owner-lock').style.display='none';
+  $('owner-area').style.display='none';
+  $('owner-code').value='';
+  ownerLockUi();
+}
+async function loadZones(){
+  const {data} = await db.from('zones').select('*').order('neighborhood');
+  zones = data || [];
+  $('o-zone').innerHTML = '<option value="">Selecione o bairro…</option>' +
+    zones.map(z=>`<option value="${esc(z.neighborhood)}" data-fee="${z.fee}">${esc(z.neighborhood)} — ${money(z.fee)}</option>`).join('');
+}
+function renderCompanyFuel(){
+  const el=document.getElementById('company-fuel'); if(!el) return;
+  const km=fuelNum('o-km',10), fee=parseMoney($('o-fee').value)||6.40;
+  const gas=km/35*6.36;
+  el.innerHTML='<p class="small">Fazendo a conta com você: rodando <strong style="color:var(--text)">'+String(km).replace('.',',')+' km</strong> numa moto que faz 35 km por litro, o motoboy gasta ≈ <strong style="color:#f59e0b">'+money(gas)+' de gasolina</strong>. Numa corrida de <strong style="color:var(--text)">'+money(fee)+'</strong>, sobram <strong style="color:var(--green)">'+money(fee-gas)+' livres</strong> pra ele no final, antes de manutenção e do tempo dele. É esse equilíbrio que mantém entregador na rede pra atender sua empresa rápido.</p>';
+}
+function applyZoneFee(){
+  const opt = $('o-zone').selectedOptions[0];
+  if(opt && opt.dataset.fee) $('o-fee').value = Math.max(6.40,Number(opt.dataset.fee)).toFixed(2).replace('.',','); renderCompanyFuel();
+}
+async function createOrder(){
+  const neighborhood = $('o-neighborhood-text').value.trim() || $('o-zone').value;
+  const payload = {
+    store_name: $('o-store').value.trim() || 'Modo Fome Street Food',
+    neighborhood,
+    address: $('o-address').value.trim(),
+    customer_name: $('o-customer').value.trim(),
+    customer_whatsapp: digits($('o-customer-wa').value),
+    items: $('o-items').value.trim(),
+    fee: parseMoney($('o-fee').value),
+    collect_amount: parseMoney($('o-collect').value),
+    change_for: parseMoney($('o-change').value),
+    spec: $('o-spec').value.trim(),
+    pickup_deadline_min: parseInt($('o-pickup-min').value) || 15,
+    delivery_deadline_min: parseInt($('o-delivery-min').value) || 30,
+    status: 'available', paid: false
+  };
+  if(!payload.neighborhood || !payload.address || payload.fee <= 0){
+    toast('Preencha bairro, endereço e valor da corrida.'); return;
+  }
+  if(payload.fee < 6.40){ toast('Valor mínimo da corrida: R$ 6,40 (1 litro de gasolina arredondado). Ajusta pra R$ 6,40 ou mais.'); return; }
+  const {error} = await db.from('orders').insert(payload);
+  if(error){ toast('Erro ao lançar: ' + error.message); return; }
+  toast('Corrida disponibilizada pros entregadores! 🛵');
+  shareCorrida(payload.neighborhood,payload.fee,payload.store_name);
+  ['o-address','o-customer','o-customer-wa','o-items','o-collect','o-change','o-spec','o-neighborhood-text'].forEach(id=>$(id).value='');
+  refreshOwner();
+}
+let allCouriers=[]; let allOrders=[];
+function shareCorrida(bairro,fee,loja){
+  if(ownerRole==='company'){
+    const aviso='Oi, central EntregaPira! Acabei de lançar uma entrega no aplicativo.\n\n🏪 Empresa: '+loja+'\n📍 Bairro de entrega: '+bairro+'\n💰 Corrida: '+money(fee)+'\n\nPodem avisar os motoboys no canal, por favor? Obrigado!';
+    toast('Entrega lançada! Avisando a central no WhatsApp pra chamar os motoboys no canal. 📣');
+    window.open('https://wa.me/5538998643291?text='+encodeURIComponent(aviso),'_blank');
+    return;
+  }
+  const txt='🚨 SAIU ENTREGA NOVA NA ENTREGAPIRA 🚨\n\nAbre o aplicativo agora, tem corrida esperando entregador 🛵🔥\n\n🏪 '+loja+'\n📍 Bairro: '+bairro+'\n💰 Corrida: '+money(fee)+'\n\nQuem aceitar primeiro pega. Confere no aplicativo antes de aceitar.\n\nhttps://entregapira.netlify.app';
+  if(navigator.share){navigator.share({title:'Entrega nova na EntregaPira',text:txt}).catch(()=>{});}
+  else{window.open('https://wa.me/?text='+encodeURIComponent(txt),'_blank');}
+}
+function shareOrderById(id){const o=allOrders.find(x=>x.id===id);if(o)shareCorrida(o.neighborhood,o.fee,o.store_name);}
+async function refreshOwner(){
+  if(!ownerUnlocked) return;
+  startPresence(); renderCouriersOnline(); renderCompanyFuel();
+  await sweepExpired();
+  await loadZones();
+  const {data: orders} = await db.from('orders').select('*').order('created_at',{ascending:false}).limit(100);
+  const {data: couriers} = await db.from('couriers').select('*').order('created_at',{ascending:false});
+
+  allCouriers=couriers||[]; allOrders=orders||[];
+  const empresasAdmin=(couriers||[]).filter(c=>c.vehicle==='EMPRESA');
+  const ativosAdmin=(orders||[]).filter(o=>['available','accepted','picked_up','paid_in_transit'].includes(o.status));
+  const elAdmin=document.getElementById('admin-summary');
+  if(elAdmin) elAdmin.innerHTML='<p><strong style="color:var(--text)">🏪 Empresas parceiras: '+empresasAdmin.length+'</strong></p>'+(empresasAdmin.length?empresasAdmin.map(c=>'<p class="small">• '+esc(c.name)+' ('+(c.status==='approved'?'aprovada':'pendente')+') · '+esc(c.neighborhood)+' · '+esc(c.pix_key)+' · <a style="color:var(--green)" href="https://wa.me/55'+digits(c.whatsapp)+'" target="_blank">'+esc(c.whatsapp)+'</a></p>').join(''):'<p class="small">Nenhuma empresa ainda.</p>')+'<p style="margin-top:10px"><strong style="color:var(--text)">🛵 Pedidos em andamento: '+ativosAdmin.length+'</strong></p>'+(ativosAdmin.length?ativosAdmin.map(o=>'<p class="small">• '+esc(o.store_name)+' → '+esc(o.neighborhood)+' · '+esc(o.address)+' · '+money(o.fee)+' · '+esc(o.status)+(o.courier_name?' · entregador: '+esc(o.courier_name):'')+'</p>').join(''):'<p class="small">Nenhum pedido em andamento.</p>');
+  const visibleOrders = ownerRole==='company' ? (orders||[]).filter(o=>o.store_name===ownerCompany) : (orders||[]);
+  const active = visibleOrders.filter(o=>['available','accepted','picked_up','paid_in_transit'].includes(o.status));
+  $('owner-active').innerHTML = active.length ? active.map(o=>`
+    <div class="card">
+      <span class="badge">${{available:'Aguardando entregador',accepted:'Entregador a caminho da loja',picked_up:'Coletado, aguardando pagamento Pix',paid_in_transit:'Pix confirmado, saiu pra entrega'}[o.status]}</span>
+      <p style="margin-top:8px"><strong style="color:var(--text)">${esc(o.neighborhood)}</strong> · corrida ${money(o.fee)} · ${esc(o.items)}</p>
+      <p class="small">📍 ${esc(o.address)} · 👤 ${esc(o.customer_name)}</p>
+      ${o.spec?`<p><span class="badge spec">⚠️ ${esc(o.spec)}</span></p>`:''}
+      ${o.courier_name?`<p class="small">🛵 ${esc(o.courier_name)}</p>`:''}
+      ${timerHtml(o)}
+      ${o.status==='picked_up' && !o.paid?`<p><strong style="color:var(--text)">⏱️ Pague o entregador em até 5 minutos da coleta (até ${new Date(new Date(o.picked_up_at).getTime()+5*60000).toLocaleTimeString('pt-BR',{hour:'2-digit',minute:'2-digit'})}).</strong> <span class="small">Ele só conclui a entrega depois de confirmar o recebimento.</span></p><button class="btn btn-green" onclick="payPix('${o.id}')">💠 Pagar Pix ${money(o.fee)} para ${esc(o.courier_name||'entregador')}</button><p class="small">Toque para copiar o Pix copia e cola com a chave cadastrada dele e o valor, cole no seu banco e pague.</p><button class="btn btn-dark" onclick="markPaidTransit('${o.id}')">✅ Já paguei no banco, informar pagamento</button><a class="btn btn-dark btn-sm" href="https://wa.me/5538998643291?text=Oi!%20Estou%20com%20problema%20no%20Pix%20de%20uma%20corrida%20da%20EntregaPira%2C%20preciso%20de%20ajuda." target="_blank" rel="noopener">🆘 Outro problema de pagamento? Contate o suporte</a>`:''}
+      ${o.status==='picked_up' && o.paid?'<p class="small">⏳ Pagamento informado. Aguardando o entregador confirmar o recebimento.</p>':''}
+      <button class="btn btn-green btn-sm" onclick="shareOrderById('${o.id}')">📣 Avisar no canal do WhatsApp</button><button class="btn btn-red btn-sm" onclick="cancelOrder('${o.id}')">Cancelar pedido</button>
+    </div>`).join('') : '<div class="empty">Nenhum pedido em andamento.</div>';
+
+  $('owner-companies').innerHTML = (couriers||[]).filter(c=>c.vehicle==='EMPRESA').length ? (couriers||[]).filter(c=>c.vehicle==='EMPRESA').map(c=>`
+    <div class="card" style="background:var(--card2)">
+      <p><strong style="color:var(--text)">${esc(c.name)}</strong> ${c.status==='approved'?'<span class="badge">Aprovada ✅</span>':'<span class="badge spec">Pendente</span>'}</p>
+      <p class="small">🏪 ${esc(c.available_hours)} · 📍 ${esc(c.neighborhood)} · ${esc(c.pix_key)}<br>📱 <a style="color:var(--green)" href="https://wa.me/55${digits(c.whatsapp)}" target="_blank">🆘 Falar urgente: ${esc(c.whatsapp)}</a></p>
+      ${c.status!=='approved'?`<div class="row"><button class="btn btn-green btn-sm" onclick="setCourierStatus('${c.id}','approved')">Aprovar empresa</button><button class="btn btn-red btn-sm" onclick="deleteCourier('${c.id}')">Recusar</button></div>`:`<button class="btn btn-red btn-sm" onclick="deleteCourier('${c.id}',true)">Desligar empresa do aplicativo</button>`}
+    </div>`).join('') : '<div class="empty">Nenhuma empresa cadastrada ainda.</div>';
+  $('owner-couriers').innerHTML = (couriers||[]).filter(c=>c.vehicle!=='EMPRESA').length ? (couriers||[]).filter(c=>c.vehicle!=='EMPRESA').map(c=>`
+    <div class="card" style="background:var(--card2)">
+      <p><strong style="color:var(--text)">${esc(c.name)}</strong> ${c.status==='approved'?'<span class="badge">Aprovado ✅</span>':'<span class="badge spec">Pendente</span>'}</p>
+      <p class="small">📱 <a style="color:var(--green)" href="https://wa.me/55${digits(c.whatsapp)}" target="_blank">${esc(c.whatsapp)}</a> · ${esc(c.vehicle)} · ${esc(c.neighborhood)}<br>🕐 ${esc(cleanHours(c))}<br>${parseOpens(c).count?('📲 Abriu o aplicativo <strong style="color:var(--text)">'+parseOpens(c).count+'x</strong> · último online: '+new Date(parseOpens(c).last).toLocaleString('pt-BR')):'<strong style="color:#f59e0b">📲 Nunca abriu o aplicativo</strong>'}<br>💠 Pix: ${esc(c.pix_key)}</p>
+      ${c.status!=='approved'
+        ? `<div class="row"><button class="btn btn-green btn-sm" onclick="setCourierStatus('${c.id}','approved')">Aprovar</button><button class="btn btn-red btn-sm" onclick="deleteCourier('${c.id}')">Recusar</button></div>`
+        : `<div class="row"><button class="btn btn-dark btn-sm" onclick="setCourierStatus('${c.id}','pending')">Suspender</button><button class="btn btn-red btn-sm" onclick="deleteCourier('${c.id}',true)">Desligar do aplicativo</button></div>`}
+    </div>`).join('') : '<div class="empty">Nenhum entregador cadastrado ainda.</div>';
+
+  $('owner-zones').innerHTML = zones.length ? zones.map(z=>`
+    <p style="padding:8px 0;border-bottom:1px solid var(--border)"><strong style="color:var(--text)">${esc(z.neighborhood)}</strong> — ${money(z.fee)}
+    <button class="btn btn-dark btn-sm" style="width:auto;display:inline-block;padding:4px 10px;margin:0 0 0 8px" onclick="deleteZone('${z.id}')">excluir</button></p>`).join('')
+    : '<div class="empty">Monte a tabela: bairro + valor da corrida.</div>';
+
+  const done = visibleOrders.filter(o=>['delivered','payment_sent','completed'].includes(o.status));
+  const toPay = done.filter(o=>o.status==='delivered').reduce((s,o)=>s+Number(o.fee||0),0);
+  $('owner-history').innerHTML =
+    `<div class="card"><p>Total a pagar aos entregadores: <strong style="color:var(--green)">${money(toPay)}</strong></p></div>` +
+    (done.length ? done.map(o=>`
+      <div class="card">
+        <p><strong style="color:var(--text)">${esc(o.neighborhood)}</strong> · ${money(o.fee)} · 🛵 ${esc(o.courier_name||'')}
+        ${o.status==='completed'?'<span class="badge">Recebimento confirmado pelo entregador ✅</span>':o.status==='payment_sent'?'<span class="badge spec">Pagamento informado, aguardando entregador confirmar</span>':'<span class="badge spec">A pagar</span>'}
+        ${wasLate(o)?'<span class="badge late">Atraso</span>':''}</p>
+        <p class="small">${new Date(o.delivered_at).toLocaleString('pt-BR')} · ${esc(o.items)}</p>
+        ${o.status==='delivered'?`<button class="btn btn-green" onclick="payPix('${o.id}')">💠 Pagar Pix ${money(o.fee)} para ${esc(o.courier_name||'entregador')}</button><p class="small">1. Toque para copiar o Pix copia e cola com valor e chave do entregador. 2. Cole no seu banco e pague. 3. Volte aqui e confirme o pagamento. O entregador recebe o aviso na tela dele e confirma o recebimento.</p><button class="btn btn-dark" onclick="markPaid('${o.id}')">✅ Já paguei no banco, informar pagamento</button><a class="btn btn-dark btn-sm" href="https://wa.me/5538998643291?text=Oi!%20Estou%20com%20problema%20no%20Pix%20de%20uma%20corrida%20da%20EntregaPira%2C%20preciso%20de%20ajuda." target="_blank" rel="noopener">🆘 Outro problema de pagamento? Contate o suporte</a>`:''}
+        ${o.status==='payment_sent'?'<p class="small">⏳ Pagamento informado. Aguardando o entregador conferir no banco e confirmar o recebimento na tela dele.</p>':''}
+      </div>`).join('') : '<div class="empty">Nenhuma entrega concluída ainda.</div>');
+  tickTimers();
+}
+async function cancelOrder(id){
+  if(!confirm('Cancelar este pedido?')) return;
+  await db.from('orders').update({status:'cancelled'}).eq('id',id);
+  refreshOwner();
+}
+async function setCourierStatus(id, status){
+  await db.from('couriers').update({status}).eq('id',id);
+  toast(status==='approved' ? 'Aprovado! Abrindo WhatsApp com parabéns e regras. ✅' : 'Suspenso.');
+  if(status==='approved'){
+    const c=allCouriers.find(x=>x.id===id);
+    if(c){
+      const isCompany=c.vehicle==='EMPRESA';
+      const msg=isCompany
+        ? 'Parabéns! Sua empresa foi aprovada na EntregaPira 🏪🛵\n\nRegras rápidas: cadastro grátis por enquanto; a empresa paga a corrida via Pix direto ao entregador em até 5 minutos após a coleta e envia o print no WhatsApp dele; se o cliente pagar na entrega, isso precisa estar acertado com o entregador antes; endereço, itens e valores corretos são responsabilidade da empresa; respeite prazos e entregador. Aplicativo em fase de teste.\n\nAcesse: https://entregapira.netlify.app\n\n📢 Entre também no nosso canal do WhatsApp ENTREGAS PIRAPORA para receber os avisos de entregas: https://whatsapp.com/channel/0029VbEhVWg35fLnzytRIA28'
+        : 'Parabéns! Você foi aprovado na EntregaPira 🛵\n\nRegras rápidas: aceite só corrida que compensa; respeite os cronômetros de coleta e entrega; confira a especificação do pedido, ex. levar a maquininha; a empresa paga sua corrida via Pix em até 5 minutos após a coleta e você confirma o recebimento no aplicativo antes de concluir; trate cliente e empresa com respeito; não compartilhe endereço de cliente. Aplicativo em fase de teste.\n\nAcesse: https://entregapira.netlify.app e entre em SOU ENTREGADOR com seu WhatsApp cadastrado.\n\n📢 Entre também no nosso canal do WhatsApp ENTREGAS PIRAPORA para receber os avisos de entregas: https://whatsapp.com/channel/0029VbEhVWg35fLnzytRIA28';
+      window.open('https://wa.me/55'+digits(c.whatsapp)+'?text='+encodeURIComponent(msg),'_blank');
+    }
+  }
+  refreshOwner();
+}
+async function deleteCourier(id, desligar){
+  const c=allCouriers.find(x=>x.id===id);
+  const nome=c?c.name:'';
+  if(!confirm(desligar ? ('Desligar '+nome+' do aplicativo? O cadastro será apagado e o WhatsApp abrirá com a mensagem de desligamento pronta para enviar.') : 'Recusar e apagar este cadastro?')) return;
+  await db.from('couriers').delete().eq('id',id);
+  if(desligar && c){
+    const isCompany=c.vehicle==='EMPRESA';
+    const msg=isCompany
+      ? 'Oi, '+nome+', tudo bem? Aqui é da EntregaPira 🛵\n\nPassando pra te avisar com respeito e transparência: estamos encerrando o cadastro da sua empresa no nosso aplicativo neste momento.\n\nA gente analisou o movimento da rede e percebeu que, por enquanto, o perfil da empresa não se encaixa com o que a EntregaPira precisa nesta fase. Como estamos em teste e com vagas limitadas, vamos dar preferência para empresas com demanda ativa, que solicitem entregas e usem o aplicativo no dia a dia. É assim que a gente mantém os entregadores motivados e a rede funcionando pra todo mundo.\n\nIsso não é um adeus definitivo. Se mais pra frente a demanda de vocês aumentar e fizer sentido voltar, as portas estarão abertas para uma nova análise. Será um prazer receber vocês de volta numa próxima oportunidade.\n\nMuito obrigado por ter acreditado e se cadastrado com a gente. Sucesso pra empresa de vocês! 🙏\n\nEquipe EntregaPira'
+      : 'Oi, '+nome+', tudo bem? Aqui é da EntregaPira 🛵\n\nPassando pra te avisar com respeito e transparência: estamos encerrando o seu cadastro de entregador no nosso aplicativo neste momento.\n\nA gente analisou o seu perfil e verificou que, nesta fase, ele não se encaixa com as políticas e com o ritmo que a EntregaPira precisa. Como estamos em teste e com vagas limitadas, vamos dar preferência para entregadores ativos, que estejam disponíveis, aceitem corridas e sigam as regras da rede no dia a dia.\n\nIsso não é um adeus definitivo. Se mais pra frente a sua disponibilidade mudar e fizer sentido voltar, as portas estarão abertas para uma nova análise. Será um prazer te receber de volta numa próxima oportunidade.\n\nMuito obrigado por ter se cadastrado e por fazer parte do começo da nossa história. Sucesso na pista! 🙏\n\nEquipe EntregaPira';
+    toast('Desligado. Abrindo WhatsApp com a mensagem pronta. 👋');
+    window.open('https://wa.me/55'+digits(c.whatsapp)+'?text='+encodeURIComponent(msg),'_blank');
+  }
+  refreshOwner();
+}
+async function addZone(){
+  const neighborhood = $('z-name').value.trim();
+  const fee = parseMoney($('z-fee').value);
+  if(!neighborhood || fee<=0){ toast('Informe bairro e valor.'); return; }
+  const {error} = await db.from('zones').insert({neighborhood, fee});
+  if(error){ toast('Erro: '+error.message); return; }
+  $('z-name').value=''; $('z-fee').value='';
+  refreshOwner();
+}
+async function deleteZone(id){
+  await db.from('zones').delete().eq('id',id);
+  refreshOwner();
+}
+
+function crc16(str){let crc=0xFFFF;for(let i=0;i<str.length;i++){crc^=str.charCodeAt(i)<<8;for(let j=0;j<8;j++){crc=(crc&0x8000)?((crc<<1)^0x1021):(crc<<1);crc&=0xFFFF;}}return crc.toString(16).toUpperCase().padStart(4,'0');}
+function pixPayload(key,amount,name){
+  const f=(id,v)=>id+String(v.length).padStart(2,'0')+v;
+  const clean=(name||'ENTREGAPIRA').normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/[^A-Za-z0-9 ]/g,'').toUpperCase().slice(0,25)||'ENTREGAPIRA';
+  const mai=f('00','br.gov.bcb.pix')+f('01',key.trim());
+  let p=f('00','01')+f('26',mai)+f('52','0000')+f('53','986')+f('54',Number(amount).toFixed(2))+f('58','BR')+f('59',clean)+f('60','PIRAPORA')+f('62',f('05','ENTREGAPIRA'))+'6304';
+  return p+crc16(p);
+}
+async function payPix(orderId){
+  const o=allOrders.find(x=>x.id===orderId); if(!o) return;
+  const c=allCouriers.find(x=>x.id===o.courier_id);
+  if(!c || !c.pix_key){ toast('Entregador sem chave Pix cadastrada.'); return; }
+  const code=pixPayload(c.pix_key,o.fee,c.name);
+  const qr='https://api.qrserver.com/v1/create-qr-code/?size=260x260&data='+encodeURIComponent(code);
+  let box=document.getElementById('pix-qr-box');
+  if(!box){ box=document.createElement('div'); box.id='pix-qr-box'; document.body.appendChild(box); }
+  box.innerHTML='<div style="position:fixed;inset:0;background:rgba(0,0,0,.85);z-index:99;display:flex;align-items:center;justify-content:center;padding:20px"><div style="background:#fff;color:#111;border-radius:16px;padding:20px;text-align:center;max-width:340px;width:100%"><h3 style="margin:0 0 8px">Pagar '+money(o.fee)+' via Pix</h3><p style="font-size:14px">Abra o aplicativo do seu banco, escolha Pix, ler QR Code e aponte para aqui. Ou copie o código abaixo e cole no banco.</p><img src="'+qr+'" width="260" height="260" alt="QR Code Pix"><textarea readonly style="width:100%;height:70px;font-size:11px;margin-top:10px">'+code+'</textarea><button class="btn btn-green" onclick="navigator.clipboard&&navigator.clipboard.writeText(this.previousElementSibling.value);this.textContent=\'Código copiado ✅\'">Copiar código Pix</button><button class="btn btn-dark" onclick="document.getElementById(\'pix-qr-box\').innerHTML=\'\'">Fechar</button><p style="font-size:12px">Depois de pagar, toque em Já paguei e envie o print no WhatsApp do entregador.</p></div></div>';
+}
+async function markPaidTransit(id){
+  if(!confirm('Confirmar que você já fez o Pix da corrida no seu banco? Vai abrir o WhatsApp do entregador para você enviar o print do pagamento, que é responsabilidade da empresa.')) return;
+  await db.from('orders').update({paid:true}).eq('id',id).eq('status','picked_up');
+  toast('Pagamento informado. Abrindo WhatsApp do entregador para enviar o print. 💸');
+  const o=allOrders.find(x=>x.id===id); const c=o?allCouriers.find(x=>x.id===o.courier_id):null;
+  if(c) window.open('https://wa.me/55'+digits(c.whatsapp)+'?text='+encodeURIComponent('Oi! Acabei de pagar sua corrida de '+money(o.fee)+' via Pix pela EntregaPira. Vou te enviar o print do pagamento aqui. Confere no seu banco e confirma o recebimento no aplicativo, por favor.'),'_blank');
+  refreshOwner();
+}
+async function markPaid(id){
+  if(!confirm('Confirmar que você já fez o Pix no seu banco? O entregador será avisado na tela dele para conferir e confirmar o recebimento.')) return;
+  await db.from('orders').update({paid:true,status:'payment_sent'}).eq('id',id).eq('status','delivered');
+  toast('Pagamento informado ao entregador. 💸');
+  refreshOwner();
+}
+async function confirmReceiptTransit(id){
+  if(!confirm('Confirmar que o Pix da corrida caiu na sua conta? A entrega fica liberada para concluir.')) return;
+  await db.from('orders').update({status:'paid_in_transit'}).eq('id',id).eq('courier_id',me.id).eq('status','picked_up');
+  toast('Pix confirmado! Agora entrega ao cliente. 🛵');
+  loadCourierOrders();
+}
+async function confirmReceipt(id){
+  if(!confirm('Confirmar que o Pix caiu na sua conta? Isso encerra a corrida.')) return;
+  await db.from('orders').update({paid:true,status:'completed'}).eq('id',id).eq('courier_id',me.id).eq('status','payment_sent');
+  toast('Recebimento confirmado. Corrida encerrada! 🎉');
+  loadCourierOrders();
+}
+
+/* ---------- geral ---------- */
+async function refreshAll(){
+  if(me && me.status==='approved') loadCourierOrders();
+  else if(localStorage.getItem('ep_courier_whatsapp')) refreshCourier();
+  if(ownerUnlocked) refreshOwner();
+}
+ownerLockUi();
+refreshCourier();
+loadZones();
+setInterval(refreshAll, 10000);
+let deferredPrompt=null;
+window.addEventListener('beforeinstallprompt',e=>{e.preventDefault();deferredPrompt=e;});
+async function installApp(){
+  if(deferredPrompt){ deferredPrompt.prompt(); await deferredPrompt.userChoice; deferredPrompt=null; return; }
+  const ios=/iphone|ipad|ipod/i.test(navigator.userAgent);
+  alert(ios
+    ? 'No iPhone: abra este link no Safari, toque no botão Compartilhar (o quadradinho com a setinha para cima), depois em "Adicionar à Tela de Início" e confirme. O ícone da EntregaPira vai ficar na tela do seu celular.'
+    : 'Para baixar: toque nos três pontinhos do navegador (⋮), depois em "Instalar e criar atalho" e confirme. O ícone da EntregaPira vai ficar na tela do seu celular.');
+}
+</script>
+<script>if(ownerUnlocked && ownerRole){document.getElementById('owner-lock').style.display='none';document.getElementById('company-register').style.display='none';document.getElementById('company-choice').style.display='none';document.getElementById('owner-area').style.display='block';applyRoleUi();}
+(async()=>{try{const {data}=await db.from('couriers').select('status,vehicle');const entregadores=(data||[]).filter(c=>c.status==='approved'&&c.vehicle!=='EMPRESA').length;const empresas=(data||[]).filter(c=>c.vehicle==='EMPRESA').length;const el=document.getElementById('parceiros-count');if(el)el.textContent='🛵 Já são '+entregadores+' entregadores parceiros cadastrados'+(empresas?' e '+empresas+' empresas parceiras':'')+'. Você não está sozinho!';}catch(e){}})();
+function updateOnline(){const t=document.getElementById('online-text');if(t)t.textContent=(navigator.onLine?'ONLINE agora · rede ligada · ':'SEM INTERNET · ')+new Date().toLocaleTimeString('pt-BR',{hour:'2-digit',minute:'2-digit'});}
+updateOnline();setInterval(updateOnline,30000);window.addEventListener('online',updateOnline);window.addEventListener('offline',updateOnline);
+showTab(localStorage.getItem('ep_tab')||'home');
+if('serviceWorker' in navigator){navigator.serviceWorker.register('/sw.js').catch(()=>{});}</script>
+</body>
+</html>
