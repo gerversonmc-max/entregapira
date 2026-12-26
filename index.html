@@ -420,6 +420,15 @@ async function registerOpen(){
   await db.from('couriers').update({available_hours:value}).eq('id',me.id);
   me.available_hours=value;
 }
+async function registerCompanyOpen(company){
+  if(!company||company.status!=='approved') return;
+  const key='ep_company_open_counted_'+company.id;
+  if(sessionStorage.getItem(key)) return;
+  sessionStorage.setItem(key,'1');
+  const info=parseOpens(company);
+  const value=cleanHours(company)+'|ABERTURAS:'+(info.count+1)+'|ULTIMO:'+new Date().toISOString();
+  await db.from('couriers').update({available_hours:value}).eq('id',company.id);
+}
 async function refreshCourier(){
   const wa = localStorage.getItem('ep_courier_whatsapp');
   if(!wa) return;
@@ -608,11 +617,11 @@ async function unlockOwner(){
   if(wa.length<10){ toast('Informe o WhatsApp da empresa com DDD.'); return; }
   if(code.length<4){ toast('Código com pelo menos 4 dígitos.'); return; }
   const isAdmin=wa.endsWith('38998643291');
-  let companyName='';
+  let companyName=''; let companyRecord=null;
   if(!isAdmin){
     const {data}=await db.from('couriers').select('*').eq('vehicle','EMPRESA').eq('whatsapp',wa).eq('status','approved').limit(1);
     if(!data||!data.length){ toast('Empresa não encontrada ou ainda não aprovada. Confira o WhatsApp do cadastro ou fale com o suporte.'); return; }
-    companyName=data[0].name;
+    companyName=data[0].name; companyRecord=data[0];
   }
   const hash=await hashCode(wa+':'+code);
   const savedKey='ep_owner_code_hash_'+wa;
@@ -627,6 +636,7 @@ async function unlockOwner(){
   $('owner-area').style.display='block';
   applyRoleUi();
   toast(isAdmin?'Bem-vindo, administrador 👑':'Bem-vinda, '+companyName+' 🏪');
+  if(companyRecord) await registerCompanyOpen(companyRecord);
   refreshOwner();
 }
 function lockOwner(){
@@ -706,7 +716,7 @@ async function refreshOwner(){
   const empresasAdmin=(couriers||[]).filter(c=>c.vehicle==='EMPRESA');
   const ativosAdmin=(orders||[]).filter(o=>['available','accepted','picked_up','paid_in_transit'].includes(o.status));
   const elAdmin=document.getElementById('admin-summary');
-  if(elAdmin) elAdmin.innerHTML='<p><strong style="color:var(--text)">🏪 Empresas parceiras: '+empresasAdmin.length+'</strong></p>'+(empresasAdmin.length?empresasAdmin.map(c=>'<p class="small">• '+esc(c.name)+' ('+(c.status==='approved'?'aprovada':'pendente')+') · '+esc(c.neighborhood)+' · '+esc(c.pix_key)+' · <a style="color:var(--green)" href="https://wa.me/55'+digits(c.whatsapp)+'" target="_blank">'+esc(c.whatsapp)+'</a></p>').join(''):'<p class="small">Nenhuma empresa ainda.</p>')+'<p style="margin-top:10px"><strong style="color:var(--text)">🛵 Pedidos em andamento: '+ativosAdmin.length+'</strong></p>'+(ativosAdmin.length?ativosAdmin.map(o=>'<p class="small">• '+esc(o.store_name)+' → '+esc(o.neighborhood)+' · '+esc(o.address)+' · '+money(o.fee)+' · '+esc(o.status)+(o.courier_name?' · entregador: '+esc(o.courier_name):'')+'</p>').join(''):'<p class="small">Nenhum pedido em andamento.</p>');
+  if(elAdmin) elAdmin.innerHTML='<p><strong style="color:var(--text)">🏪 Empresas parceiras: '+empresasAdmin.length+'</strong></p>'+(empresasAdmin.length?empresasAdmin.map(c=>'<p class="small">• '+esc(c.name)+' ('+(c.status==='approved'?'aprovada':'pendente')+') · '+esc(c.neighborhood)+' · '+esc(c.pix_key)+' · <a style="color:var(--green)" href="https://wa.me/55'+digits(c.whatsapp)+'" target="_blank">'+esc(c.whatsapp)+'</a><br>'+(parseOpens(c).count?('📲 Entrou no aplicativo <strong style="color:var(--text)">'+parseOpens(c).count+'x</strong> · última entrada: '+new Date(parseOpens(c).last).toLocaleString('pt-BR')):'<strong style="color:#f59e0b">📲 Nunca entrou no aplicativo</strong>')+'</p>').join(''):'<p class="small">Nenhuma empresa ainda.</p>')+'<p style="margin-top:10px"><strong style="color:var(--text)">🛵 Pedidos em andamento: '+ativosAdmin.length+'</strong></p>'+(ativosAdmin.length?ativosAdmin.map(o=>'<p class="small">• '+esc(o.store_name)+' → '+esc(o.neighborhood)+' · '+esc(o.address)+' · '+money(o.fee)+' · '+esc(o.status)+(o.courier_name?' · entregador: '+esc(o.courier_name):'')+'</p>').join(''):'<p class="small">Nenhum pedido em andamento.</p>');
   const visibleOrders = ownerRole==='company' ? (orders||[]).filter(o=>o.store_name===ownerCompany) : (orders||[]);
   const active = visibleOrders.filter(o=>['available','accepted','picked_up','paid_in_transit'].includes(o.status));
   $('owner-active').innerHTML = active.length ? active.map(o=>`
@@ -725,7 +735,7 @@ async function refreshOwner(){
   $('owner-companies').innerHTML = (couriers||[]).filter(c=>c.vehicle==='EMPRESA').length ? (couriers||[]).filter(c=>c.vehicle==='EMPRESA').map(c=>`
     <div class="card" style="background:var(--card2)">
       <p><strong style="color:var(--text)">${esc(c.name)}</strong> ${c.status==='approved'?'<span class="badge">Aprovada ✅</span>':'<span class="badge spec">Pendente</span>'}</p>
-      <p class="small">🏪 ${esc(c.available_hours)} · 📍 ${esc(c.neighborhood)} · ${esc(c.pix_key)}<br>📱 <a style="color:var(--green)" href="https://wa.me/55${digits(c.whatsapp)}" target="_blank">🆘 Falar urgente: ${esc(c.whatsapp)}</a></p>
+      <p class="small">🏪 ${esc(cleanHours(c))} · 📍 ${esc(c.neighborhood)} · ${esc(c.pix_key)}<br>${parseOpens(c).count?('📲 Entrou no aplicativo <strong style="color:var(--text)">'+parseOpens(c).count+'x</strong> · última entrada: '+new Date(parseOpens(c).last).toLocaleString('pt-BR')):'<strong style="color:#f59e0b">📲 Nunca entrou no aplicativo</strong>'}<br>📱 <a style="color:var(--green)" href="https://wa.me/55${digits(c.whatsapp)}" target="_blank">🆘 Falar urgente: ${esc(c.whatsapp)}</a></p>
       ${c.status!=='approved'?`<div class="row"><button class="btn btn-green btn-sm" onclick="setCourierStatus('${c.id}','approved')">Aprovar empresa</button><button class="btn btn-red btn-sm" onclick="deleteCourier('${c.id}')">Recusar</button></div>`:`<button class="btn btn-red btn-sm" onclick="deleteCourier('${c.id}',true)">Desligar empresa do aplicativo</button>`}
     </div>`).join('') : '<div class="empty">Nenhuma empresa cadastrada ainda.</div>';
   $('owner-couriers').innerHTML = (couriers||[]).filter(c=>c.vehicle!=='EMPRESA').length ? (couriers||[]).filter(c=>c.vehicle!=='EMPRESA').map(c=>`
