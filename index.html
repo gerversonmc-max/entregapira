@@ -102,7 +102,7 @@ nav button.active{color:var(--green)}
     <label>Veículo</label>
     <select id="c-vehicle"><option>Moto</option><option>Bicicleta</option><option>Carro</option><option>Outro</option></select>
     <label>Horários disponíveis</label><input id="c-hours" placeholder="Ex.: seg a sáb, 18h às 23h">
-    <label>Chave Pix</label><input id="c-pix" placeholder="CPF, telefone, e-mail ou aleatória">
+    <label>Você faz entrega para outro aplicativo?</label><select id="c-outro-app"><option value="Não">Não, nenhum aplicativo</option><option value="Sim">Sim, faço para outro aplicativo</option></select><p class="small">Quem não faz entrega para outro aplicativo tem preferência na aprovação.</p><label>Chave Pix</label><input id="c-pix" placeholder="CPF, telefone, e-mail ou aleatória">
     <button class="btn btn-green" onclick="registerCourier()">Enviar cadastro</button>
     <p class="small" style="margin-top:14px">Já é cadastrado? Informe seu WhatsApp:</p>
     <div class="row"><input id="c-login" inputmode="tel" placeholder="Seu WhatsApp"><button class="btn btn-dark" style="margin:0" onclick="loginCourier()">Entrar</button></div>
@@ -328,7 +328,7 @@ async function registerCourier(){
     whatsapp: digits($('c-whatsapp').value),
     neighborhood: $('c-neighborhood').value.trim(),
     vehicle: $('c-vehicle').value,
-    available_hours: $('c-hours').value.trim(),
+    available_hours: $('c-hours').value.trim()+' · Outro aplicativo: '+$('c-outro-app').value,
     pix_key: $('c-pix').value.trim(),
     status: 'pending'
   };
