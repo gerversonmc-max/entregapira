@@ -429,6 +429,19 @@ async function registerCompanyOpen(company){
   const value=cleanHours(company)+'|ABERTURAS:'+(info.count+1)+'|ULTIMO:'+new Date().toISOString();
   await db.from('couriers').update({available_hours:value}).eq('id',company.id);
 }
+
+async function fillDistances(orders){
+  const geo=async q=>{try{const r=await fetch('https://nominatim.openstreetmap.org/search?format=json&limit=1&q='+encodeURIComponent(q+', Pirapora, MG'));const d=await r.json();return d[0]?[+d[0].lon,+d[0].lat]:null}catch(e){return null}};
+  const route=async(a,b)=>{if(!a||!b)return null;try{const r=await fetch(`https://router.project-osrm.org/route/v1/driving/${a[0]},${a[1]};${b[0]},${b[1]}?overview=false`);const d=await r.json();return d.routes&&d.routes[0]?d.routes[0].distance/1000:null}catch(e){return null}};
+  let mePos=null; try{mePos=await new Promise(res=>navigator.geolocation?navigator.geolocation.getCurrentPosition(p=>res([p.coords.longitude,p.coords.latitude]),()=>res(null),{timeout:4000}):res(null))}catch(e){}
+  for(const o of orders||[]){
+    const el=document.getElementById('dist-'+o.id); if(!el)continue;
+    const loja=await geo(o.store_name); const dest=await geo(o.neighborhood);
+    const d1=await route(mePos,loja); const d2=await route(loja,dest);
+    const f=v=>v==null?'não calculado':v.toFixed(1).replace('.',',')+' km';
+    el.innerHTML='🧭 <strong>Você → lanchonete:</strong> '+f(d1)+'<br>🏪 <strong>Lanchonete → entrega ('+esc(o.neighborhood)+'):</strong> '+f(d2)+(d1!=null&&d2!=null?'<br>🛵 <strong>Total:</strong> '+(d1+d2).toFixed(1).replace('.',',')+' km':'');
+  }
+}
 async function refreshCourier(){
   const wa = localStorage.getItem('ep_courier_whatsapp');
   if(!wa) return;
@@ -541,12 +554,13 @@ async function loadCourierOrders(){ loadStoresOnline(); restoreFuelCalc();
         <h3 style="font-size:30px;margin:6px 0">📍 ${esc(o.neighborhood)}</h3>
         <div class="fee" style="font-size:46px">${money(o.fee)}</div>
         ${o.spec?`<p><span class="badge spec">⚠️ ${esc(o.spec)}</span></p>`:''}
-        <p class="small">⏱️ ${o.pickup_deadline_min||15} min pra chegar na lanchonete · ${o.delivery_deadline_min||30} min pra entregar</p>
+        <p class="small" id="dist-${o.id}" style="font-size:17px;line-height:1.5">🧭 Calculando distância: você → lanchonete e lanchonete → entrega...</p><p class="small">⏱️ ${o.pickup_deadline_min||15} min pra chegar na lanchonete · ${o.delivery_deadline_min||30} min pra entregar</p>
         <p style="font-size:11px;opacity:.65;line-height:1.5">⛽ Conta detalhada: rodando ${String(fuelSettings().km).replace('.',',')} km no total, gasolina ≈ <strong style="color:#f59e0b">${money(fuelCostFor(o.fee).cost)}</strong> e sobram <strong style="color:var(--green)">${money(fuelCostFor(o.fee).left)}</strong> depois da gasolina.</p>
         <button class="btn btn-green" onclick="acceptOrder('${o.id}')" ${active.length?'disabled style="opacity:.4"':''} style="font-size:22px;padding:20px">✅ ACEITAR ESSA ENTREGA</button>
         ${active.length?'<p class="small">Conclua a corrida atual pra aceitar outra.</p>':''}
       </div>`).join('')
     : '<div class="empty">Nenhuma corrida disponível agora. Fica de olho, atualiza sozinho. 👀</div>';
+  if(available&&available.length) fillDistances(available);
 
   const done = (mine||[]).filter(o=>['delivered','payment_sent','completed'].includes(o.status));
   $('earn-pending').textContent = money(done.filter(o=>o.status!=='completed').reduce((s,o)=>s+Number(o.fee||0),0));
