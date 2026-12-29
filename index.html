@@ -103,7 +103,7 @@ nav button.active{color:var(--green)}
     <select id="c-vehicle"><option>Moto</option><option>Bicicleta</option><option>Carro</option><option>Outro</option></select>
     <label>Horários disponíveis</label><input id="c-hours" placeholder="Ex.: seg a sáb, 18h às 23h">
     <label>Você faz entrega para outro aplicativo?</label><select id="c-outro-app"><option value="Não">Não, nenhum aplicativo</option><option value="Sim">Sim, faço para outro aplicativo</option></select><p class="small">Quem não faz entrega para outro aplicativo tem preferência na aprovação.</p><label>Chave Pix</label><input id="c-pix" placeholder="CPF, telefone, e-mail ou aleatória">
-    <button class="btn btn-green" onclick="registerCourier()">Enviar cadastro</button>
+    <label>Como você chegou até nós?</label><select id="c-source"><option value="">Selecione...</option><option value="Por um anúncio">Por um anúncio</option><option value="Em uma rede social">Em uma rede social</option><option value="Por um amigo/indicação">Por um amigo/indicação</option><option value="Por uma pesquisa no Google">Por uma pesquisa no Google</option></select> <button class="btn btn-green" onclick="registerCourier()">Enviar cadastro</button>
     <p class="small" style="margin-top:14px">Já é cadastrado? Informe seu WhatsApp:</p>
     <div class="row"><input id="c-login" inputmode="tel" placeholder="Seu WhatsApp"><button class="btn btn-dark" style="margin:0" onclick="loginCourier()">Entrar</button></div>
   </div>
@@ -163,7 +163,7 @@ nav button.active{color:var(--green)}
     <label>Endereço</label><input id="e-address" placeholder="Rua, número">
     <label>Horário de funcionamento</label><input id="e-hours" placeholder="Ex.: 18h às 23h">
     <label>CNPJ ou Instagram da empresa (para comprovar)</label><input id="e-proof" placeholder="CNPJ ou @instagram da loja">
-    <button class="btn btn-green" style="font-size:18px;padding:16px" onclick="registerCompany()">Cadastrar minha empresa grátis</button>
+    <label>Como você chegou até nós?</label><select id="e-source"><option value="">Selecione...</option><option value="Por um anúncio">Por um anúncio</option><option value="Em uma rede social">Em uma rede social</option><option value="Por um amigo/indicação">Por um amigo/indicação</option><option value="Por uma pesquisa no Google">Por uma pesquisa no Google</option></select> <button class="btn btn-green" style="font-size:18px;padding:16px" onclick="registerCompany()">Cadastrar minha empresa grátis</button>
     <p class="small" id="company-msg"></p>
   </div>
 
@@ -328,11 +328,11 @@ async function registerCourier(){
     whatsapp: digits($('c-whatsapp').value),
     neighborhood: $('c-neighborhood').value.trim(),
     vehicle: $('c-vehicle').value,
-    available_hours: $('c-hours').value.trim()+' · Outro aplicativo: '+$('c-outro-app').value,
+    available_hours: $('c-hours').value.trim()+' · Outro aplicativo: '+$('c-outro-app').value+' · Como chegou: '+$('c-source').value,
     pix_key: $('c-pix').value.trim(),
     status: 'pending'
   };
-  if(!payload.name || payload.whatsapp.length < 10){ toast('Preencha nome e WhatsApp válido.'); return; }
+  if(!$('c-source').value){ toast('Conta pra gente: como você chegou até nós?'); return; } if(!payload.name || payload.whatsapp.length < 10){ toast('Preencha nome e WhatsApp válido.'); return; }
   const {error} = await db.from('couriers').insert(payload);
   if(error){ toast('Erro ao cadastrar: ' + error.message); return; }
   localStorage.setItem('ep_courier_whatsapp', payload.whatsapp);
@@ -601,8 +601,8 @@ async function deliverOrder(id){
 
 async function registerCompany(){
   const name=$('e-name').value.trim(), wa=digits($('e-whatsapp').value);
-  if(!name || wa.length<10){ toast('Preencha nome da empresa e WhatsApp.'); return; }
-  const {error}=await db.from('couriers').insert({name,whatsapp:wa,neighborhood:$('e-neighborhood').value.trim(),vehicle:'EMPRESA',available_hours:$('e-segment').value+' · '+$('e-hours').value.trim()+' · Comprovação: '+$('e-proof').value.trim(),pix_key:$('e-address').value.trim(),status:'pending'});
+  if(!$('e-source').value){ toast('Conta pra gente: como você chegou até nós?'); return; } if(!name || wa.length<10){ toast('Preencha nome da empresa e WhatsApp.'); return; }
+  const {error}=await db.from('couriers').insert({name,whatsapp:wa,neighborhood:$('e-neighborhood').value.trim(),vehicle:'EMPRESA',available_hours:$('e-segment').value+' · '+$('e-hours').value.trim()+' · Comprovação: '+$('e-proof').value.trim()+' · Como chegou: '+$('e-source').value,pix_key:$('e-address').value.trim(),status:'pending'});
   if(error){ toast('Erro: '+error.message); return; }
   $('company-msg').textContent='✅ Cadastro recebido! Aguarde aprovação. Avisaremos no WhatsApp da empresa.';
   toast('Empresa cadastrada! Aguarde aprovação. 🏪');
