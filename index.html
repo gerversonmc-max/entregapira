@@ -237,13 +237,18 @@ nav button.active{color:var(--green)}
 
     <h2 style="margin:16px 0 10px">Histórico e pagamentos</h2>
     <div id="owner-history"></div>
+    <div class="card admin-only">
+      <h2>🧾 Histórico completo de controle</h2>
+      <p class="small">Só o administrador vê. Ficam registradas as últimas 100 corridas em qualquer situação — aguardando, aceita, coletada, entregue, paga, cancelada ou devolvida por prazo — com os horários de cada etapa e os toques em suporte ligados à corrida. Também aparecem os toques no suporte urgente de entregadores e empresas identificados no aplicativo.</p>
+      <div id="admin-full-history"></div>
+    </div>
     <button class="btn btn-dark" onclick="lockOwner()">Bloquear área da lanchonete</button>
   </div>
 </section>
 <div id="new-order-alert" style="display:none;position:fixed;inset:0;z-index:2000;background:rgba(0,0,0,.82);padding:22px;align-items:center;justify-content:center"><div class="ep-alert-card" style="background:linear-gradient(145deg,#052e16,#111827 55%,#1e1b4b);border:3px solid #22c55e;border-radius:26px;padding:26px;max-width:420px;width:100%;text-align:center"><p class="ep-alert-siren" style="font-size:30px;margin:0">🚨🚨🚨</p><p style="margin:6px 0"><span class="ep-alert-moto">🛵💨</span></p><p style="font-size:34px;margin:0">📦</p><h2 style="color:#fff;font-size:32px;margin:8px 0">ENTREGA NOVA<br>TE ESPERANDO!</h2><p style="color:#fbbf24;font-weight:800;margin:0">Mesmo sem som, você viu. Corre que outro pega!</p><div id="new-order-alert-body" style="color:#e5e7eb;font-size:19px;line-height:1.5;margin:12px 0"></div><button class="btn btn-green" style="font-size:19px;padding:16px" onclick="closeNewOrderAlert()">Ver a corrida agora</button></div></div>
 </main>
 
-<a id="support-fab" href="https://wa.me/5538998643291?text=Oi!%20Preciso%20de%20suporte%20urgente%20na%20EntregaPira." target="_blank" rel="noopener" style="position:fixed;right:10px;top:10px;z-index:999;background:#dc2626;color:#fff;font-weight:800;padding:9px 12px;font-size:13px;border-radius:999px;text-decoration:none;box-shadow:0 8px 24px rgba(0,0,0,.45)">🆘 Suporte urgente</a>
+<a id="support-fab" onclick="logGenericSupport()" href="https://wa.me/5538998643291?text=Oi!%20Preciso%20de%20suporte%20urgente%20na%20EntregaPira." target="_blank" rel="noopener" style="position:fixed;right:10px;top:10px;z-index:999;background:#dc2626;color:#fff;font-weight:800;padding:9px 12px;font-size:13px;border-radius:999px;text-decoration:none;box-shadow:0 8px 24px rgba(0,0,0,.45)">🆘 Suporte urgente</a>
 <nav>
   <button id="nav-home" class="active" onclick="showTab('home')">🏠 Início</button>
   <button id="nav-courier" onclick="showTab('courier')">🛵 Entregador</button>
@@ -270,6 +275,49 @@ const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt
 const money = v => 'R$ ' + Number(v || 0).toFixed(2).replace('.', ',');
 const parseMoney = v => { const n = parseFloat(String(v || '').replace(/\./g,'').replace(',','.')); return isNaN(n) ? 0 : n; };
 const digits = s => String(s || '').replace(/\D/g, '');
+/* Histórico de controle: eventos da corrida ficam gravados junto ao pedido,
+   depois do marcador |HIST:, sem aparecer como especificação para ninguém. */
+const cleanSpec = s => String(s || '').split('|HIST:')[0].trim();
+function parseHist(spec){
+  const part=String(spec || '').split('|HIST:')[1] || '';
+  return part.split(';').filter(Boolean).map(item=>{
+    const at=item.lastIndexOf('@');
+    return at>0 ? {label:item.slice(0,at), at:item.slice(at+1)} : {label:item, at:''};
+  });
+}
+function withHist(spec,label){
+  const events=parseHist(spec);
+  events.push({label:String(label).replace(/[;|@]/g,' '), at:new Date().toISOString()});
+  return cleanSpec(spec)+'|HIST:'+events.slice(-40).map(e=>e.label+'@'+e.at).join(';');
+}
+async function logOrderEvent(id,label){
+  try{
+    const {data}=await db.from('orders').select('spec').eq('id',id).single();
+    if(data) await db.from('orders').update({spec:withHist(data.spec,label)}).eq('id',id);
+  }catch(e){}
+}
+function logSupportClick(id,role){
+  logOrderEvent(id,'Suporte acionado pelo '+(role||'usuário'));
+}
+async function logGenericSupport(){
+  try{
+    const actor=me&&me.id ? me : null;
+    if(actor){
+      const value=String(actor.available_hours||'')+'|SUPORTE:'+new Date().toISOString();
+      await db.from('couriers').update({available_hours:value}).eq('id',actor.id);
+      actor.available_hours=value;
+      return;
+    }
+    if(ownerRole==='company'&&ownerCompany){
+      const {data}=await db.from('couriers').select('*').eq('vehicle','EMPRESA').eq('name',ownerCompany).limit(1);
+      const c=data&&data[0];
+      if(c) await db.from('couriers').update({available_hours:String(c.available_hours||'')+'|SUPORTE:'+new Date().toISOString()}).eq('id',c.id);
+    }
+  }catch(e){}
+}
+function parseSupportClicks(c){
+  return [...String(c.available_hours||'').matchAll(/\|SUPORTE:([^|]+)/g)].map(m=>m[1]);
+}
 
 function toast(msg){ const t=$('toast'); t.textContent=msg; t.style.display='block'; setTimeout(()=>t.style.display='none', 4000); }
 
@@ -410,13 +458,13 @@ function parseOpens(c){
   const m=String(c.available_hours||'').match(/\|ABERTURAS:(\d+)\|ULTIMO:([^|]*)/);
   return m?{count:Number(m[1]),last:m[2]}:{count:0,last:''};
 }
-function cleanHours(c){ return String(c.available_hours||'').replace(/\|ABERTURAS:\d+\|ULTIMO:[^|]*/,''); }
+function cleanHours(c){ return String(c.available_hours||'').replace(/\|ABERTURAS:\d+\|ULTIMO:[^|]*/,'').replace(/\|SUPORTE:[^|]+/g,''); }
 async function registerOpen(){
   if(!me||me.status!=='approved') return;
   if(sessionStorage.getItem('ep_open_counted')===me.id) return;
   sessionStorage.setItem('ep_open_counted',me.id);
   const info=parseOpens(me);
-  const value=cleanHours(me)+'|ABERTURAS:'+(info.count+1)+'|ULTIMO:'+new Date().toISOString();
+  const supportMarks=(String(me.available_hours||'').match(/\|SUPORTE:[^|]+/g)||[]).join(''); const value=cleanHours(me)+'|ABERTURAS:'+(info.count+1)+'|ULTIMO:'+new Date().toISOString()+supportMarks;
   await db.from('couriers').update({available_hours:value}).eq('id',me.id);
   me.available_hours=value;
 }
@@ -426,7 +474,7 @@ async function registerCompanyOpen(company){
   if(sessionStorage.getItem(key)) return;
   sessionStorage.setItem(key,'1');
   const info=parseOpens(company);
-  const value=cleanHours(company)+'|ABERTURAS:'+(info.count+1)+'|ULTIMO:'+new Date().toISOString();
+  const supportMarks=(String(company.available_hours||'').match(/\|SUPORTE:[^|]+/g)||[]).join(''); const value=cleanHours(company)+'|ABERTURAS:'+(info.count+1)+'|ULTIMO:'+new Date().toISOString()+supportMarks;
   await db.from('couriers').update({available_hours:value}).eq('id',company.id);
 }
 
@@ -472,7 +520,7 @@ async function sweepExpired(){
   const {data} = await db.from('orders').select('*').eq('status','accepted');
   for(const o of (data||[])){
     if(o.accepted_at && Date.now() > new Date(o.accepted_at).getTime() + (o.pickup_deadline_min||15)*60000){
-      await db.from('orders').update({status:'available',courier_id:null,courier_name:null,accepted_at:null,paid:false}).eq('id',o.id).eq('status','accepted');
+      const {data:returned}=await db.from('orders').update({status:'available',courier_id:null,courier_name:null,accepted_at:null,paid:false}).eq('id',o.id).eq('status','accepted').select('id'); if(returned&&returned.length) await logOrderEvent(o.id,'Prazo de coleta venceu e a corrida voltou para aguardando entregador (antes: '+(o.courier_name||'entregador')+')');
     }
   }
 }
@@ -534,11 +582,11 @@ async function loadCourierOrders(){ loadStoresOnline(); restoreFuelCalc();
       <p class="small">💠 Pagamento da corrida: ${money(o.fee)} via Pix, direto da empresa para você, na sua chave cadastrada. Depois de entregar, a corrida fica como A receber até a empresa marcar como paga.</p>
       <p>👤 ${esc(o.customer_name)} ${o.customer_whatsapp?`· <a style="color:var(--green)" href="https://wa.me/55${digits(o.customer_whatsapp)}" target="_blank">WhatsApp</a>`:''}</p>
       <p>🍔 ${esc(o.items)}</p>
-      ${o.spec?`<p><span class="badge spec">⚠️ ${esc(o.spec)}</span></p>`:''}
+      ${cleanSpec(o.spec)?`<p><span class="badge spec">⚠️ ${esc(cleanSpec(o.spec))}</span></p>`:''}
       ${Number(o.collect_amount)>0?`<p>💵 Cobrar do cliente: <strong style="color:var(--text)">${money(o.collect_amount)}</strong>${Number(o.change_for)>0?` · troco para ${money(o.change_for)}`:''}</p>`:'<p>✅ Já pago, nada a cobrar.</p>'}
       ${timerHtml(o)}
       ${o.status==='picked_up' && !o.paid?`<p><strong style="color:var(--text)">⏱️ Aguardando a empresa pagar sua corrida de ${money(o.fee)} via Pix.</strong><br><span class="small">Prazo da empresa: 5 minutos a partir da coleta (${new Date(new Date(o.picked_up_at).getTime()+5*60000).toLocaleTimeString('pt-BR',{hour:'2-digit',minute:'2-digit'})}). Você só conclui a entrega depois de confirmar o recebimento. Sem Pix, sem prejuízo pra você.</span></p>`:''}
-      ${o.status==='picked_up' && o.paid?`<p><strong style="color:var(--text)">A empresa informou que pagou ${money(o.fee)} via Pix na sua chave cadastrada.</strong> Confira no banco.</p><button class="btn btn-green" onclick="confirmReceiptTransit('${o.id}')">✅ Recebi o Pix, confirmar e seguir pra entrega</button><button class="btn btn-dark btn-sm" onclick="toast('Avise a empresa no WhatsApp que o Pix ainda não caiu. Não conclua a corrida sem receber.')">Ainda não caiu</button><a class="btn btn-dark btn-sm" href="https://wa.me/5538998643291?text=Oi!%20Estou%20com%20problema%20no%20Pix%20de%20uma%20corrida%20da%20EntregaPira%2C%20preciso%20de%20ajuda." target="_blank" rel="noopener">🆘 Outro problema de pagamento? Contate o suporte</a>`:''}
+      ${o.status==='picked_up' && o.paid?`<p><strong style="color:var(--text)">A empresa informou que pagou ${money(o.fee)} via Pix na sua chave cadastrada.</strong> Confira no banco.</p><button class="btn btn-green" onclick="confirmReceiptTransit('${o.id}')">✅ Recebi o Pix, confirmar e seguir pra entrega</button><button class="btn btn-dark btn-sm" onclick="toast('Avise a empresa no WhatsApp que o Pix ainda não caiu. Não conclua a corrida sem receber.')">Ainda não caiu</button><a class="btn btn-dark btn-sm" onclick="logSupportClick('${o.id}','usuário da corrida')" href="https://wa.me/5538998643291?text=Oi!%20Estou%20com%20problema%20no%20Pix%20de%20uma%20corrida%20da%20EntregaPira%2C%20preciso%20de%20ajuda." target="_blank" rel="noopener">🆘 Outro problema de pagamento? Contate o suporte</a>`:''}
       ${o.status==='paid_in_transit'?`<p class="small">✅ Pix da corrida recebido e confirmado. Agora é entregar ao cliente.${Number(o.collect_amount)>0?' <strong style="color:var(--text)">O cliente paga você na entrega: '+money(o.collect_amount)+(Number(o.change_for)>0?' (troco para '+money(o.change_for)+')':'')+'. Receba, confira e só então marque Entreguei.</strong>':''}</p>`:''}
       ${o.status==='accepted'
         ? `<button class="btn btn-green" onclick="pickupOrder('${o.id}')">Cheguei / coletei o pedido</button><p class="small">Ao coletar, começa o prazo de 5 minutos para a empresa pagar sua corrida via Pix.</p>`
@@ -553,7 +601,7 @@ async function loadCourierOrders(){ loadStoresOnline(); restoreFuelCalc();
         <p style="font-size:19px">🏪 ${esc(o.store_name)}</p>
         <h3 style="font-size:30px;margin:6px 0">📍 ${esc(o.neighborhood)}</h3>
         <div class="fee" style="font-size:46px">${money(o.fee)}</div>
-        ${o.spec?`<p><span class="badge spec">⚠️ ${esc(o.spec)}</span></p>`:''}
+        ${cleanSpec(o.spec)?`<p><span class="badge spec">⚠️ ${esc(cleanSpec(o.spec))}</span></p>`:''}
         <p class="small" id="dist-${o.id}" style="font-size:17px;line-height:1.5">🧭 Calculando distância: você → lanchonete e lanchonete → entrega...</p><p class="small">⏱️ ${o.pickup_deadline_min||15} min pra chegar na lanchonete · ${o.delivery_deadline_min||30} min pra entregar</p>
         <p style="font-size:11px;opacity:.65;line-height:1.5">⛽ Conta detalhada: rodando ${String(fuelSettings().km).replace('.',',')} km no total, gasolina ≈ <strong style="color:#f59e0b">${money(fuelCostFor(o.fee).cost)}</strong> e sobram <strong style="color:var(--green)">${money(fuelCostFor(o.fee).left)}</strong> depois da gasolina.</p>
         <button class="btn btn-green" onclick="acceptOrder('${o.id}')" ${active.length?'disabled style="opacity:.4"':''} style="font-size:22px;padding:20px">✅ ACEITAR ESSA ENTREGA</button>
@@ -581,13 +629,14 @@ async function acceptOrder(id){
     .eq('id', id).eq('status','available').select();
   if(error){ toast('Erro: ' + error.message); return; }
   if(!data || !data.length){ toast('Outro entregador pegou essa corrida. 😕'); }
-  else toast('Corrida sua! Cronômetro correndo. 🛵');
+  else { toast('Corrida sua! Cronômetro correndo. 🛵'); await logOrderEvent(id,'Aceita por '+me.name); }
   loadCourierOrders();
 }
 async function pickupOrder(id){
   if(!confirm('Confirmar que você chegou na lanchonete e coletou o pedido? O cronômetro de entrega começa agora.')) return;
   const {error} = await db.from('orders').update({status:'picked_up', picked_up_at:new Date().toISOString()}).eq('id',id).eq('courier_id',me.id);
   if(error){ toast('Erro: '+error.message); return; }
+  await logOrderEvent(id,'Coletada por '+me.name);
   toast('Coletado! Agora é entregar no prazo. ⏱️');
   loadCourierOrders();
 }
@@ -595,6 +644,7 @@ async function deliverOrder(id){
   if(!confirm('Confirmar que você entregou ao cliente e, se era pagamento na entrega, recebeu e conferiu o valor dele?')) return;
   const cur=(await db.from('orders').select('status').eq('id',id).single()).data; const {error} = await db.from('orders').update({status:cur&&cur.status==='paid_in_transit'?'completed':'delivered', delivered_at:new Date().toISOString()}).eq('id',id).eq('courier_id',me.id);
   if(error){ toast('Erro: '+error.message); return; }
+  await logOrderEvent(id,'Entregue por '+me.name);
   toast('Entrega concluída! Corrida a receber via Pix. 🎉');
   loadCourierOrders();
 }
@@ -689,7 +739,7 @@ async function createOrder(){
     fee: parseMoney($('o-fee').value),
     collect_amount: parseMoney($('o-collect').value),
     change_for: parseMoney($('o-change').value),
-    spec: $('o-spec').value.trim(),
+    spec: withHist($('o-spec').value.trim(),'Corrida lançada por '+(ownerRole==='company'?ownerCompany:'administrador')),
     pickup_deadline_min: parseInt($('o-pickup-min').value) || 15,
     delivery_deadline_min: parseInt($('o-delivery-min').value) || 30,
     status: 'available', paid: false
@@ -742,10 +792,10 @@ async function refreshOwner(){
       <span class="badge">${{available:'Aguardando entregador',accepted:'Entregador a caminho da loja',picked_up:'Coletado, aguardando pagamento Pix',paid_in_transit:'Pix confirmado, saiu pra entrega'}[o.status]}</span>
       <p style="margin-top:8px"><strong style="color:var(--text)">${esc(o.neighborhood)}</strong> · corrida ${money(o.fee)} · ${esc(o.items)}</p>
       <p class="small">📍 ${esc(o.address)} · 👤 ${esc(o.customer_name)}</p>
-      ${o.spec?`<p><span class="badge spec">⚠️ ${esc(o.spec)}</span></p>`:''}
+      ${cleanSpec(o.spec)?`<p><span class="badge spec">⚠️ ${esc(cleanSpec(o.spec))}</span></p>`:''}
       ${o.courier_name?`<p class="small">🛵 ${esc(o.courier_name)}</p>`:''}
       ${timerHtml(o)}
-      ${o.status==='picked_up' && !o.paid?`<p><strong style="color:var(--text)">⏱️ Pague o entregador em até 5 minutos da coleta (até ${new Date(new Date(o.picked_up_at).getTime()+5*60000).toLocaleTimeString('pt-BR',{hour:'2-digit',minute:'2-digit'})}).</strong> <span class="small">Ele só conclui a entrega depois de confirmar o recebimento.</span></p><button class="btn btn-green" onclick="payPix('${o.id}')">💠 Pagar Pix ${money(o.fee)} para ${esc(o.courier_name||'entregador')}</button><p class="small">Toque para copiar o Pix copia e cola com a chave cadastrada dele e o valor, cole no seu banco e pague.</p><button class="btn btn-dark" onclick="markPaidTransit('${o.id}')">✅ Já paguei no banco, informar pagamento</button><a class="btn btn-dark btn-sm" href="https://wa.me/5538998643291?text=Oi!%20Estou%20com%20problema%20no%20Pix%20de%20uma%20corrida%20da%20EntregaPira%2C%20preciso%20de%20ajuda." target="_blank" rel="noopener">🆘 Outro problema de pagamento? Contate o suporte</a>`:''}
+      ${o.status==='picked_up' && !o.paid?`<p><strong style="color:var(--text)">⏱️ Pague o entregador em até 5 minutos da coleta (até ${new Date(new Date(o.picked_up_at).getTime()+5*60000).toLocaleTimeString('pt-BR',{hour:'2-digit',minute:'2-digit'})}).</strong> <span class="small">Ele só conclui a entrega depois de confirmar o recebimento.</span></p><button class="btn btn-green" onclick="payPix('${o.id}')">💠 Pagar Pix ${money(o.fee)} para ${esc(o.courier_name||'entregador')}</button><p class="small">Toque para copiar o Pix copia e cola com a chave cadastrada dele e o valor, cole no seu banco e pague.</p><button class="btn btn-dark" onclick="markPaidTransit('${o.id}')">✅ Já paguei no banco, informar pagamento</button><a class="btn btn-dark btn-sm" onclick="logSupportClick('${o.id}','usuário da corrida')" href="https://wa.me/5538998643291?text=Oi!%20Estou%20com%20problema%20no%20Pix%20de%20uma%20corrida%20da%20EntregaPira%2C%20preciso%20de%20ajuda." target="_blank" rel="noopener">🆘 Outro problema de pagamento? Contate o suporte</a>`:''}
       ${o.status==='picked_up' && o.paid?'<p class="small">⏳ Pagamento informado. Aguardando o entregador confirmar o recebimento.</p>':''}
       <button class="btn btn-green btn-sm" onclick="shareOrderById('${o.id}')">📣 Avisar no canal do WhatsApp</button><button class="btn btn-red btn-sm" onclick="cancelOrder('${o.id}')">Cancelar pedido</button>
     </div>`).join('') : '<div class="empty">Nenhum pedido em andamento.</div>';
@@ -780,14 +830,35 @@ async function refreshOwner(){
         ${o.status==='completed'?'<span class="badge">Recebimento confirmado pelo entregador ✅</span>':o.status==='payment_sent'?'<span class="badge spec">Pagamento informado, aguardando entregador confirmar</span>':'<span class="badge spec">A pagar</span>'}
         ${wasLate(o)?'<span class="badge late">Atraso</span>':''}</p>
         <p class="small">${new Date(o.delivered_at).toLocaleString('pt-BR')} · ${esc(o.items)}</p>
-        ${o.status==='delivered'?`<button class="btn btn-green" onclick="payPix('${o.id}')">💠 Pagar Pix ${money(o.fee)} para ${esc(o.courier_name||'entregador')}</button><p class="small">1. Toque para copiar o Pix copia e cola com valor e chave do entregador. 2. Cole no seu banco e pague. 3. Volte aqui e confirme o pagamento. O entregador recebe o aviso na tela dele e confirma o recebimento.</p><button class="btn btn-dark" onclick="markPaid('${o.id}')">✅ Já paguei no banco, informar pagamento</button><a class="btn btn-dark btn-sm" href="https://wa.me/5538998643291?text=Oi!%20Estou%20com%20problema%20no%20Pix%20de%20uma%20corrida%20da%20EntregaPira%2C%20preciso%20de%20ajuda." target="_blank" rel="noopener">🆘 Outro problema de pagamento? Contate o suporte</a>`:''}
+        ${o.status==='delivered'?`<button class="btn btn-green" onclick="payPix('${o.id}')">💠 Pagar Pix ${money(o.fee)} para ${esc(o.courier_name||'entregador')}</button><p class="small">1. Toque para copiar o Pix copia e cola com valor e chave do entregador. 2. Cole no seu banco e pague. 3. Volte aqui e confirme o pagamento. O entregador recebe o aviso na tela dele e confirma o recebimento.</p><button class="btn btn-dark" onclick="markPaid('${o.id}')">✅ Já paguei no banco, informar pagamento</button><a class="btn btn-dark btn-sm" onclick="logSupportClick('${o.id}','usuário da corrida')" href="https://wa.me/5538998643291?text=Oi!%20Estou%20com%20problema%20no%20Pix%20de%20uma%20corrida%20da%20EntregaPira%2C%20preciso%20de%20ajuda." target="_blank" rel="noopener">🆘 Outro problema de pagamento? Contate o suporte</a>`:''}
         ${o.status==='payment_sent'?'<p class="small">⏳ Pagamento informado. Aguardando o entregador conferir no banco e confirmar o recebimento na tela dele.</p>':''}
       </div>`).join('') : '<div class="empty">Nenhuma entrega concluída ainda.</div>');
+  const fullEl=document.getElementById('admin-full-history');
+  if(fullEl && ownerRole==='admin'){
+    const statusLabel={available:'Aguardando entregador',accepted:'Aceita, a caminho da loja',picked_up:'Coletada, aguardando pagamento Pix',paid_in_transit:'Pix confirmado, saiu para entrega',delivered:'Entregue, aguardando pagamento',payment_sent:'Pagamento informado, aguardando confirmação',completed:'Concluída e paga',cancelled:'Cancelada'};
+    const fmt=v=>v?new Date(v).toLocaleString('pt-BR'):'—';
+    const orderRows=(orders||[]).map(o=>{
+      const events=parseHist(o.spec);
+      const timeline=[
+        ['Lançada',o.created_at],['Aceita',o.accepted_at],['Coletada',o.picked_up_at],['Entregue',o.delivered_at]
+      ].filter(x=>x[1]).map(x=>x[0]+': '+fmt(x[1])).join(' · ');
+      const eventRows=events.length?events.map(e=>'<br>• '+esc(e.label)+' — '+fmt(e.at)).join(''):'';
+      return '<div class="card" style="background:var(--card2)"><p><strong style="color:var(--text)">'+esc(o.store_name)+' → '+esc(o.neighborhood)+'</strong> · '+money(o.fee)+' <span class="badge">'+esc(statusLabel[o.status]||o.status)+'</span></p>'
+        +'<p class="small">📍 '+esc(o.address)+' · 👤 '+esc(o.customer_name||'—')+(o.courier_name?' · 🛵 '+esc(o.courier_name):' · 🛵 sem entregador')+'<br>🍔 '+esc(o.items||'—')+(cleanSpec(o.spec)?'<br>⚠️ '+esc(cleanSpec(o.spec)):'')+'<br>🕐 '+timeline+eventRows+'</p></div>';
+    }).join('');
+    const supportRows=(couriers||[]).flatMap(c=>parseSupportClicks(c).map(at=>({name:c.name,kind:c.vehicle==='EMPRESA'?'empresa':'entregador',at})))
+      .sort((a,b)=>String(b.at).localeCompare(String(a.at))).slice(0,50)
+      .map(x=>'<p class="small">🆘 '+esc(x.name)+' ('+x.kind+') tocou em suporte urgente — '+fmt(x.at)+'</p>').join('');
+    fullEl.innerHTML=(supportRows?'<p><strong style="color:var(--text)">Chamados de suporte registrados</strong></p>'+supportRows:'<p class="small">Nenhum toque em suporte urgente registrado ainda.</p>')
+      +'<p style="margin-top:12px"><strong style="color:var(--text)">Corridas registradas ('+(orders||[]).length+')</strong></p>'
+      +(orderRows||'<div class="empty">Nenhuma corrida registrada ainda.</div>');
+  }
   tickTimers();
 }
 async function cancelOrder(id){
   if(!confirm('Cancelar este pedido?')) return;
   await db.from('orders').update({status:'cancelled'}).eq('id',id);
+  await logOrderEvent(id,'Cancelada por '+(ownerRole==='company'?ownerCompany:'administrador'));
   refreshOwner();
 }
 async function setCourierStatus(id, status){
@@ -855,6 +926,7 @@ async function payPix(orderId){
 async function markPaidTransit(id){
   if(!confirm('Confirmar que você já fez o Pix da corrida no seu banco? Vai abrir o WhatsApp do entregador para você enviar o print do pagamento, que é responsabilidade da empresa.')) return;
   await db.from('orders').update({paid:true}).eq('id',id).eq('status','picked_up');
+  await logOrderEvent(id,'Empresa informou pagamento do Pix durante a corrida');
   toast('Pagamento informado. Abrindo WhatsApp do entregador para enviar o print. 💸');
   const o=allOrders.find(x=>x.id===id); const c=o?allCouriers.find(x=>x.id===o.courier_id):null;
   if(c) window.open('https://wa.me/55'+digits(c.whatsapp)+'?text='+encodeURIComponent('Oi! Acabei de pagar sua corrida de '+money(o.fee)+' via Pix pela EntregaPira. Vou te enviar o print do pagamento aqui. Confere no seu banco e confirma o recebimento no aplicativo, por favor.'),'_blank');
@@ -863,18 +935,21 @@ async function markPaidTransit(id){
 async function markPaid(id){
   if(!confirm('Confirmar que você já fez o Pix no seu banco? O entregador será avisado na tela dele para conferir e confirmar o recebimento.')) return;
   await db.from('orders').update({paid:true,status:'payment_sent'}).eq('id',id).eq('status','delivered');
+  await logOrderEvent(id,'Empresa informou pagamento do Pix');
   toast('Pagamento informado ao entregador. 💸');
   refreshOwner();
 }
 async function confirmReceiptTransit(id){
   if(!confirm('Confirmar que o Pix da corrida caiu na sua conta? A entrega fica liberada para concluir.')) return;
   await db.from('orders').update({status:'paid_in_transit'}).eq('id',id).eq('courier_id',me.id).eq('status','picked_up');
+  await logOrderEvent(id,'Entregador confirmou recebimento do Pix e seguiu para entrega');
   toast('Pix confirmado! Agora entrega ao cliente. 🛵');
   loadCourierOrders();
 }
 async function confirmReceipt(id){
   if(!confirm('Confirmar que o Pix caiu na sua conta? Isso encerra a corrida.')) return;
   await db.from('orders').update({paid:true,status:'completed'}).eq('id',id).eq('courier_id',me.id).eq('status','payment_sent');
+  await logOrderEvent(id,'Entregador confirmou recebimento do Pix e encerrou a corrida');
   toast('Recebimento confirmado. Corrida encerrada! 🎉');
   loadCourierOrders();
 }
