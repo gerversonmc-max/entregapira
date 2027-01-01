@@ -56,32 +56,8 @@ nav button.active{color:var(--green)}
 .ep-alert-moto{display:inline-block;font-size:64px;animation:ep-ride 1.8s ease-in-out infinite}
 .ep-alert-siren{animation:ep-blink .7s step-start infinite}
 </style>
-<style>
-@keyframes ep-ano-novo-giro{0%{transform:perspective(900px) rotateY(-10deg) rotateX(3deg)}50%{transform:perspective(900px) rotateY(10deg) rotateX(-3deg)}100%{transform:perspective(900px) rotateY(-10deg) rotateX(3deg)}}
-@keyframes ep-ano-novo-brilho{0%,100%{box-shadow:0 0 0 0 rgba(245,197,66,.55),0 18px 50px rgba(245,197,66,.35)}50%{box-shadow:0 0 0 14px rgba(245,197,66,0),0 18px 70px rgba(245,197,66,.6)}}
-@keyframes ep-fogos{0%,100%{transform:translateY(0) scale(1)}50%{transform:translateY(-8px) scale(1.18)}}
-#ep-ano-novo{margin:14px 12px 4px;padding:26px 18px;border-radius:22px;text-align:center;background:radial-gradient(circle at 50% 0%,#3a2b00 0%,#171106 55%,#0a0f0a 100%);border:3px solid #f5c542;animation:ep-ano-novo-giro 5s ease-in-out infinite,ep-ano-novo-brilho 2.2s ease-out infinite;transform-style:preserve-3d}
-#ep-ano-novo .fogos{font-size:44px;letter-spacing:8px}
-#ep-ano-novo .fogos span{display:inline-block;animation:ep-fogos 1.2s ease-in-out infinite}
-#ep-ano-novo .fogos span:nth-child(2){animation-delay:.25s}
-#ep-ano-novo .fogos span:nth-child(3){animation-delay:.5s}
-#ep-ano-novo h2{margin:8px 0 6px;font-size:clamp(34px,9vw,54px);line-height:1.05;font-weight:900;letter-spacing:1px;color:#ffd94d;text-shadow:0 2px 0 #b8860b,0 4px 0 #8a6408,0 6px 0 #5c4305,0 10px 24px rgba(0,0,0,.8)}
-#ep-ano-novo p{margin:8px auto;max-width:560px;font-size:clamp(17px,4.6vw,21px);line-height:1.45;color:#fff7dd;font-weight:600}
-#ep-ano-novo .hoje{display:inline-block;margin-top:10px;padding:10px 18px;border-radius:999px;background:#f5c542;color:#171106;font-weight:900;font-size:clamp(16px,4.4vw,20px);box-shadow:0 6px 0 #8a6408,0 14px 28px rgba(0,0,0,.55)}
-</style>
 </head>
 <body>
-<div id="ep-ano-novo" role="banner" aria-label="Mensagem de feliz ano novo da EntregaPira">
-  <div class="fogos"><span>🎆</span><span>🛵</span><span>🎇</span></div>
-  <h2>FELIZ ANO NOVO!</h2>
-  <p>Boas festas pra você e pra sua família! 🎉<br>Obrigado a cada empresa e motoboy parceiro que rodou com a gente em 2026.</p>
-  <p class="hoje">Hoje não estamos rodando 🏁</p>
-  <p>É hora de comemorar, descansar e abraçar quem a gente ama. Em 2027 a gente volta com tudo, mais forte e com mais corridas pra Pirapora! 🚀</p>
-  <p style="color:#ffd94d;font-weight:900">— Equipe EntregaPira 🛵💨</p>
-</div>
-<script>
-(function(){var d=new Date();var m=d.getMonth()+1;var dia=d.getDate();var mostrar=(m===12&&dia===31)||(m===1&&dia===1);if(!mostrar){var el=document.getElementById('ep-ano-novo');if(el)el.style.display='none';}})();
-</script>
 <header>
   <div class="logo">Entrega<span>Pira</span> 🛵</div>
   <div class="beta">⚠️ APLICATIVO EM FASE DE TESTE</p><p class="small" id="online-light" style="font-weight:700"><span style="display:inline-block;width:12px;height:12px;border-radius:50%;background:#22c55e;box-shadow:0 0 10px #22c55e;vertical-align:middle"></span> <span id="online-text">ONLINE agora · rede ligada</span></p><p class="small" style="display:none"></div>
@@ -140,6 +116,12 @@ nav button.active{color:var(--green)}
   </div>
 
   <div id="courier-area" style="display:none">
+    <div class="card" style="border:2px solid var(--amber);background:linear-gradient(135deg,#2a2103,#131a13)">
+      <h2 style="color:var(--amber)">👀 Fique de olho, entregador!</h2>
+      <p style="color:var(--text);font-size:17px;font-weight:700">Estamos buscando novas empresas para aumentar as entregas.</p>
+      <p>Estamos trabalhando para trazer mais empresas parceiras para a EntregaPira e aumentar o número de corridas para você. Aguarde, fique de olho no aplicativo e mantenha as notificações ligadas. Vem mais entrega por aí! 🛵💨</p>
+      <p class="small" style="color:var(--amber);font-weight:800">— Equipe EntregaPira</p>
+    </div>
     <div class="card"><h2 id="courier-hello">Olá!</h2><p class="small">Corridas disponíveis pra você. O endereço completo só aparece depois que você aceita.</p>
     <button class="btn btn-green btn-sm" id="sound-btn" onclick="enableSound()">🔔 Ativar alerta com som</button> <button class="btn btn-dark btn-sm" onclick="logoutCourier()">Sair</button><p class="small" id="sound-msg">Ative o som pra ouvir o alerta quando cair entrega nova com o aplicativo aberto.</p></div>
     <div id="my-active"></div>
