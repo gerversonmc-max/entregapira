@@ -245,7 +245,7 @@ nav button.active{color:var(--green)}
     <div id="owner-history"></div>
     <div class="card admin-only">
       <h2>🧾 Histórico completo de controle</h2>
-      <p class="small">Só o administrador vê. Ficam registradas as últimas 100 corridas em qualquer situação — aguardando, aceita, coletada, entregue, paga, cancelada ou devolvida por prazo — com os horários de cada etapa e os toques em suporte ligados à corrida. Também aparecem os toques no suporte urgente de entregadores e empresas identificados no aplicativo.</p>
+      <p class="small">Só o administrador vê. Ficam registradas as últimas 100 corridas em qualquer situação — aguardando, aceita, coletada, entregue, paga, cancelada ou devolvida por prazo — com os horários de cada etapa, quem visualizou cada corrida e não aceitou, e os toques em suporte ligados à corrida. Também aparecem os toques no suporte urgente de entregadores e empresas identificados no aplicativo.</p>
       <div id="admin-full-history"></div>
     </div>
     <button class="btn btn-dark" onclick="lockOwner()">Bloquear área da lanchonete</button>
@@ -323,6 +323,31 @@ async function logGenericSupport(){
 }
 function parseSupportClicks(c){
   return [...String(c.available_hours||'').matchAll(/\|SUPORTE:([^|]+)/g)].map(m=>m[1]);
+}
+/* Visualizações: quando um entregador aprovado abre a tela e a corrida
+   disponível aparece pra ele, fica gravado |VIU:<id>@<hora> no cadastro dele,
+   uma vez por corrida. O administrador vê quem viu e não aceitou. */
+function parseViews(c){
+  return [...String(c.available_hours||'').matchAll(/\|VIU:([^|@]+)@([^|]+)/g)].map(m=>({orderId:m[1],at:m[2]}));
+}
+async function logOrderViews(available){
+  try{
+    if(!me||me.status!=='approved'||!available||!available.length) return;
+    const seen=new Set(parseViews(me).map(v=>v.orderId));
+    const fresh=available.filter(o=>!seen.has(String(o.id)));
+    if(!fresh.length) return;
+    const marks=fresh.map(o=>'|VIU:'+o.id+'@'+new Date().toISOString()).join('');
+    const kept=(String(me.available_hours||'').match(/\|VIU:[^|]+/g)||[]).slice(-60).join('');
+    const base=String(me.available_hours||'').replace(/\|VIU:[^|]+/g,'');
+    const value=base+kept+marks;
+    await db.from('couriers').update({available_hours:value}).eq('id',me.id);
+    me.available_hours=value;
+  }catch(e){}
+}
+function viewsForOrder(couriers,o){
+  return (couriers||[]).filter(c=>c.vehicle!=='EMPRESA')
+    .flatMap(c=>parseViews(c).filter(v=>v.orderId===String(o.id)).map(v=>({name:c.name,at:v.at,accepted:o.courier_id===c.id})))
+    .sort((a,b)=>String(a.at).localeCompare(String(b.at)));
 }
 
 function toast(msg){ const t=$('toast'); t.textContent=msg; t.style.display='block'; setTimeout(()=>t.style.display='none', 4000); }
@@ -464,13 +489,13 @@ function parseOpens(c){
   const m=String(c.available_hours||'').match(/\|ABERTURAS:(\d+)\|ULTIMO:([^|]*)/);
   return m?{count:Number(m[1]),last:m[2]}:{count:0,last:''};
 }
-function cleanHours(c){ return String(c.available_hours||'').replace(/\|ABERTURAS:\d+\|ULTIMO:[^|]*/,'').replace(/\|SUPORTE:[^|]+/g,''); }
+function cleanHours(c){ return String(c.available_hours||'').replace(/\|ABERTURAS:\d+\|ULTIMO:[^|]*/,'').replace(/\|SUPORTE:[^|]+/g,'').replace(/\|VIU:[^|]+/g,''); }
 async function registerOpen(){
   if(!me||me.status!=='approved') return;
   if(sessionStorage.getItem('ep_open_counted')===me.id) return;
   sessionStorage.setItem('ep_open_counted',me.id);
   const info=parseOpens(me);
-  const supportMarks=(String(me.available_hours||'').match(/\|SUPORTE:[^|]+/g)||[]).join(''); const value=cleanHours(me)+'|ABERTURAS:'+(info.count+1)+'|ULTIMO:'+new Date().toISOString()+supportMarks;
+  const supportMarks=(String(me.available_hours||'').match(/\|SUPORTE:[^|]+/g)||[]).join(''); const viewMarks=(String(me.available_hours||'').match(/\|VIU:[^|]+/g)||[]).join(''); const value=cleanHours(me)+'|ABERTURAS:'+(info.count+1)+'|ULTIMO:'+new Date().toISOString()+supportMarks+viewMarks;
   await db.from('couriers').update({available_hours:value}).eq('id',me.id);
   me.available_hours=value;
 }
@@ -614,7 +639,7 @@ async function loadCourierOrders(){ loadStoresOnline(); restoreFuelCalc();
         ${active.length?'<p class="small">Conclua a corrida atual pra aceitar outra.</p>':''}
       </div>`).join('')
     : '<div class="empty">Nenhuma corrida disponível agora. Fica de olho, atualiza sozinho. 👀</div>';
-  if(available&&available.length) fillDistances(available);
+  if(available&&available.length){ fillDistances(available); logOrderViews(available); }
 
   const done = (mine||[]).filter(o=>['delivered','payment_sent','completed'].includes(o.status));
   $('earn-pending').textContent = money(done.filter(o=>o.status!=='completed').reduce((s,o)=>s+Number(o.fee||0),0));
@@ -790,7 +815,7 @@ async function refreshOwner(){
   const empresasAdmin=(couriers||[]).filter(c=>c.vehicle==='EMPRESA');
   const ativosAdmin=(orders||[]).filter(o=>['available','accepted','picked_up','paid_in_transit'].includes(o.status));
   const elAdmin=document.getElementById('admin-summary');
-  if(elAdmin) elAdmin.innerHTML='<p><strong style="color:var(--text)">🏪 Empresas parceiras: '+empresasAdmin.length+'</strong></p>'+(empresasAdmin.length?empresasAdmin.map(c=>'<p class="small">• '+esc(c.name)+' ('+(c.status==='approved'?'aprovada':'pendente')+') · '+esc(c.neighborhood)+' · '+esc(c.pix_key)+' · <a style="color:var(--green)" href="https://wa.me/55'+digits(c.whatsapp)+'" target="_blank">'+esc(c.whatsapp)+'</a><br>'+(parseOpens(c).count?('📲 Entrou no aplicativo <strong style="color:var(--text)">'+parseOpens(c).count+'x</strong> · última entrada: '+new Date(parseOpens(c).last).toLocaleString('pt-BR')):'<strong style="color:#f59e0b">📲 Nunca entrou no aplicativo</strong>')+'</p>').join(''):'<p class="small">Nenhuma empresa ainda.</p>')+'<p style="margin-top:10px"><strong style="color:var(--text)">🛵 Pedidos em andamento: '+ativosAdmin.length+'</strong></p>'+(ativosAdmin.length?ativosAdmin.map(o=>'<p class="small">• '+esc(o.store_name)+' → '+esc(o.neighborhood)+' · '+esc(o.address)+' · '+money(o.fee)+' · '+esc(o.status)+(o.courier_name?' · entregador: '+esc(o.courier_name):'')+'</p>').join(''):'<p class="small">Nenhum pedido em andamento.</p>');
+  if(elAdmin) elAdmin.innerHTML='<p><strong style="color:var(--text)">🏪 Empresas parceiras: '+empresasAdmin.length+'</strong></p>'+(empresasAdmin.length?empresasAdmin.map(c=>'<p class="small">• '+esc(c.name)+' ('+(c.status==='approved'?'aprovada':'pendente')+') · '+esc(c.neighborhood)+' · '+esc(c.pix_key)+' · <a style="color:var(--green)" href="https://wa.me/55'+digits(c.whatsapp)+'" target="_blank">'+esc(c.whatsapp)+'</a><br>'+(parseOpens(c).count?('📲 Entrou no aplicativo <strong style="color:var(--text)">'+parseOpens(c).count+'x</strong> · última entrada: '+new Date(parseOpens(c).last).toLocaleString('pt-BR')):'<strong style="color:#f59e0b">📲 Nunca entrou no aplicativo</strong>')+'</p>').join(''):'<p class="small">Nenhuma empresa ainda.</p>')+'<p style="margin-top:10px"><strong style="color:var(--text)">🛵 Pedidos em andamento: '+ativosAdmin.length+'</strong></p>'+(ativosAdmin.length?ativosAdmin.map(o=>{const vs=viewsForOrder(couriers,o);const notAccepted=vs.filter(v=>!v.accepted);return '<p class="small">• '+esc(o.store_name)+' → '+esc(o.neighborhood)+' · '+esc(o.address)+' · '+money(o.fee)+' · '+esc(o.status)+(o.courier_name?' · entregador: '+esc(o.courier_name):'')+'<br>👀 '+(vs.length?('Viu: '+vs.map(v=>esc(v.name)+' ('+new Date(v.at).toLocaleTimeString('pt-BR',{hour:'2-digit',minute:'2-digit'})+(v.accepted?', aceitou':', não aceitou')+')').join(' · ')):'Ninguém visualizou ainda')+(o.status==='available'&&notAccepted.length?' — <strong style="color:#f59e0b">'+notAccepted.length+' viu e não aceitou</strong>':'')+'</p>'}).join(''):'<p class="small">Nenhum pedido em andamento.</p>');
   const visibleOrders = ownerRole==='company' ? (orders||[]).filter(o=>o.store_name===ownerCompany) : (orders||[]);
   const active = visibleOrders.filter(o=>['available','accepted','picked_up','paid_in_transit'].includes(o.status));
   $('owner-active').innerHTML = active.length ? active.map(o=>`
@@ -849,8 +874,10 @@ async function refreshOwner(){
         ['Lançada',o.created_at],['Aceita',o.accepted_at],['Coletada',o.picked_up_at],['Entregue',o.delivered_at]
       ].filter(x=>x[1]).map(x=>x[0]+': '+fmt(x[1])).join(' · ');
       const eventRows=events.length?events.map(e=>'<br>• '+esc(e.label)+' — '+fmt(e.at)).join(''):'';
+      const vs=viewsForOrder(couriers,o);
+      const viewRows=vs.length?'<br>👀 Visualizações: '+vs.map(v=>esc(v.name)+' — '+fmt(v.at)+(v.accepted?' (aceitou)':' (não aceitou)')).join(' · '):'<br>👀 Nenhuma visualização registrada';
       return '<div class="card" style="background:var(--card2)"><p><strong style="color:var(--text)">'+esc(o.store_name)+' → '+esc(o.neighborhood)+'</strong> · '+money(o.fee)+' <span class="badge">'+esc(statusLabel[o.status]||o.status)+'</span></p>'
-        +'<p class="small">📍 '+esc(o.address)+' · 👤 '+esc(o.customer_name||'—')+(o.courier_name?' · 🛵 '+esc(o.courier_name):' · 🛵 sem entregador')+'<br>🍔 '+esc(o.items||'—')+(cleanSpec(o.spec)?'<br>⚠️ '+esc(cleanSpec(o.spec)):'')+'<br>🕐 '+timeline+eventRows+'</p></div>';
+        +'<p class="small">📍 '+esc(o.address)+' · 👤 '+esc(o.customer_name||'—')+(o.courier_name?' · 🛵 '+esc(o.courier_name):' · 🛵 sem entregador')+'<br>🍔 '+esc(o.items||'—')+(cleanSpec(o.spec)?'<br>⚠️ '+esc(cleanSpec(o.spec)):'')+'<br>🕐 '+timeline+eventRows+viewRows+'</p></div>';
     }).join('');
     const supportRows=(couriers||[]).flatMap(c=>parseSupportClicks(c).map(at=>({name:c.name,kind:c.vehicle==='EMPRESA'?'empresa':'entregador',at})))
       .sort((a,b)=>String(b.at).localeCompare(String(a.at))).slice(0,50)
