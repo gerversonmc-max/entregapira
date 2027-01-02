@@ -914,7 +914,7 @@ async function setCourierStatus(id, status){
 async function deleteCourier(id, desligar){
   const c=allCouriers.find(x=>x.id===id);
   const nome=c?c.name:'';
-  /* confirmação removida temporariamente para limpeza da equipe */
+  if(!confirm(desligar ? ('Desligar '+nome+' do aplicativo? O cadastro será apagado e o WhatsApp abrirá com a mensagem de desligamento pronta para enviar.') : 'Recusar e apagar este cadastro?')) return;
   await db.from('couriers').delete().eq('id',id);
   if(c && (desligar || c.vehicle!=='EMPRESA')){
     const isCompany=c.vehicle==='EMPRESA';
