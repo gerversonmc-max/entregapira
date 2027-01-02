@@ -401,6 +401,7 @@ function wasLate(order){
 }
 
 /* ---------- entregador ---------- */
+const WHATSAPP_BLOQUEADOS=['38991516239','38999549100','38999850149','38998957575','38998359711','38988587467','38999766356','38998641813','38999290173'];
 async function registerCourier(){
   const payload = {
     name: $('c-name').value.trim(),
@@ -411,6 +412,7 @@ async function registerCourier(){
     pix_key: $('c-pix').value.trim(),
     status: 'pending'
   };
+  if(WHATSAPP_BLOQUEADOS.includes(payload.whatsapp)){ toast('Este WhatsApp não pode se cadastrar na EntregaPira.'); return; }
   if(!$('c-source').value){ toast('Conta pra gente: como você chegou até nós?'); return; } if(!payload.name || payload.whatsapp.length < 10){ toast('Preencha nome e WhatsApp válido.'); return; }
   const {error} = await db.from('couriers').insert(payload);
   if(error){ toast('Erro ao cadastrar: ' + error.message); return; }
@@ -914,11 +916,11 @@ async function deleteCourier(id, desligar){
   const nome=c?c.name:'';
   if(!confirm(desligar ? ('Desligar '+nome+' do aplicativo? O cadastro será apagado e o WhatsApp abrirá com a mensagem de desligamento pronta para enviar.') : 'Recusar e apagar este cadastro?')) return;
   await db.from('couriers').delete().eq('id',id);
-  if(desligar && c){
+  if(c && (desligar || c.vehicle!=='EMPRESA')){
     const isCompany=c.vehicle==='EMPRESA';
     const msg=isCompany
       ? 'Oi, '+nome+', tudo bem? Aqui é da EntregaPira 🛵\n\nPassando pra te avisar com respeito e transparência: estamos encerrando o cadastro da sua empresa no nosso aplicativo neste momento.\n\nA gente analisou o movimento da rede e percebeu que, por enquanto, o perfil da empresa não se encaixa com o que a EntregaPira precisa nesta fase. Como estamos em teste e com vagas limitadas, vamos dar preferência para empresas com demanda ativa, que solicitem entregas e usem o aplicativo no dia a dia. É assim que a gente mantém os entregadores motivados e a rede funcionando pra todo mundo.\n\nIsso não é um adeus definitivo. Se mais pra frente a demanda de vocês aumentar e fizer sentido voltar, as portas estarão abertas para uma nova análise. Será um prazer receber vocês de volta numa próxima oportunidade.\n\nMuito obrigado por ter acreditado e se cadastrado com a gente. Sucesso pra empresa de vocês! 🙏\n\nEquipe EntregaPira'
-      : 'Oi, '+nome+', tudo bem? Aqui é da EntregaPira 🛵\n\nPassando pra te avisar com respeito e transparência: estamos encerrando o seu cadastro de entregador no nosso aplicativo neste momento.\n\nA gente analisou o seu perfil e verificou que, nesta fase, ele não se encaixa com as políticas e com o ritmo que a EntregaPira precisa. Como estamos em teste e com vagas limitadas, vamos dar preferência para entregadores ativos, que estejam disponíveis, aceitem corridas e sigam as regras da rede no dia a dia.\n\nIsso não é um adeus definitivo. Se mais pra frente a sua disponibilidade mudar e fizer sentido voltar, as portas estarão abertas para uma nova análise. Será um prazer te receber de volta numa próxima oportunidade.\n\nMuito obrigado por ter se cadastrado e por fazer parte do começo da nossa história. Sucesso na pista! 🙏\n\nEquipe EntregaPira';
+      : 'Olá, '+nome+', aqui é da EntregaPira.\n\nSomos uma empresa séria, que está chegando em Pirapora valorizando compromisso e responsabilidade. Infelizmente, já teve empresa parceira que entrou no aplicativo e desistiu porque tinha motoboy online e ninguém pegava a entrega.\n\nPrecisamos de entregadores com disponibilidade e compromisso de verdade. Como isso não aconteceu, seu cadastro está sendo desligado da EntregaPira e não será reativado.\n\nAgradecemos até aqui e desejamos sucesso na sua caminhada.\n\nEquipe EntregaPira'
     toast('Desligado. Abrindo WhatsApp com a mensagem pronta. 👋');
     window.open('https://wa.me/55'+digits(c.whatsapp)+'?text='+encodeURIComponent(msg),'_blank');
   }
